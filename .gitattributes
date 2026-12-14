@@ -1,0 +1,7 @@
+# Normalize line endings across Windows/macOS/Linux
+* text=auto eol=lf
+
+# Exclude prototype, docs & lockfiles from GitHub Linguist language statistics
+prototype/** linguist-vendored
+docs/** linguist-documentation
+**/package-lock.json linguist-generated=true
