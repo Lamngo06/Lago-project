@@ -1,6 +1,13 @@
 import { useEffect, useRef } from 'react';
+import { Alert } from 'react-native';
 import * as Battery from 'expo-battery';
 import * as Location from 'expo-location';
+import {
+  isBackgroundDisabledByUser,
+  isBackgroundTrackingRunning,
+  setBackgroundDisabledByUser,
+  startBackgroundTracking,
+} from '../services/backgroundLocationTask';
 import { TelemetryFilter } from '../services/telemetryFilter';
 import { useLagoStore } from '../../../shared/store/useLagoStore';
 
@@ -14,6 +21,8 @@ export function useLiveDeviceTelemetry(): void {
   const setDeviceHeading = useLagoStore((s) => s.setDeviceHeading);
   const setBattery = useLagoStore((s) => s.setBattery);
   const setLocationPermission = useLagoStore((s) => s.setLocationPermission);
+  const setBgTrackingEnabled = useLagoStore((s) => s.setBgTrackingEnabled);
+  const bgPromptedRef = useRef(false);
 
   const filterRef = useRef(new TelemetryFilter());
   const privacyRef = useRef(privacyMode);
@@ -79,6 +88,45 @@ export function useLiveDeviceTelemetry(): void {
         }
         setLocationPermission('granted');
 
+        // Auto-enable background GPS by default unless the user explicitly turned it OFF
+        const userDisabledBg = await isBackgroundDisabledByUser();
+        if (!cancelled && !userDisabledBg) {
+          const alreadyRunning = await isBackgroundTrackingRunning();
+          if (alreadyRunning) {
+            setBgTrackingEnabled(true);
+          } else {
+            const bgPerm = await Location.getBackgroundPermissionsAsync();
+            if (bgPerm.status === 'granted') {
+              const started = await startBackgroundTracking();
+              if (!cancelled) setBgTrackingEnabled(started.ok);
+            } else if (!bgPromptedRef.current && !cancelled) {
+              bgPromptedRef.current = true;
+              // Prominent disclosure before Android's "Allow all the time" screen (CH Play compliant)
+              Alert.alert(
+                'Bật vị trí chạy ngầm mặc định',
+                'Lago cần quyền vị trí "Luôn cho phép" để tiếp tục cập nhật vị trí & tốc độ cho bạn bè/đồng đội khi tắt màn hình. Bạn có thể chủ động tắt bất kỳ lúc nào trong mục Xem thêm.',
+                [
+                  {
+                    text: 'Tắt chạy ngầm',
+                    style: 'cancel',
+                    onPress: () => {
+                      setBackgroundDisabledByUser(true);
+                      setBgTrackingEnabled(false);
+                    },
+                  },
+                  {
+                    text: 'Cho phép chạy ngầm',
+                    onPress: async () => {
+                      const started = await startBackgroundTracking();
+                      if (!cancelled) setBgTrackingEnabled(started.ok);
+                    },
+                  },
+                ]
+              );
+            }
+          }
+        }
+
         subscription = await Location.watchPositionAsync(
           {
             accuracy: Location.Accuracy.High,
@@ -110,7 +158,7 @@ export function useLiveDeviceTelemetry(): void {
       cancelled = true;
       subscription?.remove();
     };
-  }, [setLocationPermission, setTelemetry]);
+  }, [setBgTrackingEnabled, setLocationPermission, setTelemetry]);
 
   // Real phone magnetometer / compass heading with circular EMA smoothing + deadzone (anti-jitter!)
   useEffect(() => {

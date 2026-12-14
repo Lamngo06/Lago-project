@@ -4,14 +4,13 @@ import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import { isSupabaseConfigured, supabase } from '../../../shared/lib/supabase';
 import { syncMyLocation } from '../../../shared/services/lagoApi';
-import { enqueueBreadcrumb, flushBreadcrumbQueue } from './offlineBreadcrumbQueue';
 import { TelemetryFilter } from './telemetryFilter';
 
 export const BACKGROUND_LOCATION_TASK = 'LAGO_BACKGROUND_LOCATION_V1';
 const SLEEP_FLAG_KEY = 'lago_sleep_mode_flag';
+const USER_BG_DISABLED_KEY = '@lago:bg_user_disabled_v1';
 
 const bgFilter = new TelemetryFilter();
-let lastBgFlushAt = 0;
 
 interface BackgroundLocationData {
   locations?: Location.LocationObject[];
@@ -61,34 +60,37 @@ if (!TaskManager.isTaskDefined(BACKGROUND_LOCATION_TASK)) {
       // Ignore battery errors in background
     }
 
-    // 1. Update live_locations (Cold Path)
+    // Update live_locations (lightweight Cold Path only — no breadcrumb DB spam)
     try {
       await syncMyLocation(filtered, batteryLevel, isCharging);
     } catch {
-      // Offline — continue to buffer breadcrumbs safely
-    }
-
-    // 2. Buffer breadcrumbs & flush every >= 45s
-    for (const loc of locations) {
-      const rawKmh = loc.coords.speed != null && loc.coords.speed > 0 ? loc.coords.speed * 3.6 : 0;
-      await enqueueBreadcrumb({
-        lat: loc.coords.latitude,
-        lng: loc.coords.longitude,
-        speed_kmh: rawKmh < 3 ? 0 : Math.round(rawKmh),
-        recorded_at: new Date(loc.timestamp).toISOString(),
-      });
-    }
-
-    const now = Date.now();
-    if (now - lastBgFlushAt >= 45_000) {
-      lastBgFlushAt = now;
-      await flushBreadcrumbQueue();
+      // Offline — silently retry on next GPS wake
     }
   });
 }
 
 export async function setBackgroundSleepFlag(sleeping: boolean): Promise<void> {
   await AsyncStorage.setItem(SLEEP_FLAG_KEY, sleeping ? '1' : '0');
+}
+
+export async function isBackgroundDisabledByUser(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(USER_BG_DISABLED_KEY)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export async function setBackgroundDisabledByUser(disabled: boolean): Promise<void> {
+  try {
+    if (disabled) {
+      await AsyncStorage.setItem(USER_BG_DISABLED_KEY, '1');
+    } else {
+      await AsyncStorage.removeItem(USER_BG_DISABLED_KEY);
+    }
+  } catch {
+    // Non-fatal
+  }
 }
 
 export async function isBackgroundTrackingRunning(): Promise<boolean> {

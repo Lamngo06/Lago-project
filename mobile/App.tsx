@@ -32,6 +32,7 @@ import { PeerDetailModal } from './src/features/map/components/PeerDetailModal';
 import { TelemetryDock } from './src/features/map/components/TelemetryDock';
 import { useLiveDeviceTelemetry } from './src/features/map/hooks/useLiveDeviceTelemetry';
 import {
+  setBackgroundDisabledByUser,
   setBackgroundSleepFlag,
   startBackgroundTracking,
   stopBackgroundTracking,
@@ -269,14 +270,16 @@ function LagoHomeScreen({
   const handleToggleBgTracking = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     if (bgTrackingEnabled) {
+      await setBackgroundDisabledByUser(true);
       await stopBackgroundTracking();
       setBgTrackingEnabled(false);
-      showToast('Đã tắt chạy nền GPS');
+      showToast('Đã tắt chạy nền GPS (sẽ không tự bật lại)');
     } else {
+      await setBackgroundDisabledByUser(false);
       const res = await startBackgroundTracking();
       if (res.ok) {
         setBgTrackingEnabled(true);
-        showToast('🛰️ Đã bật chạy nền GPS tiết kiệm pin');
+        showToast('🛰️ Đã bật chạy nền GPS mặc định tiết kiệm pin');
       } else {
         showToast(res.reason || 'Chưa cấp quyền chạy nền GPS.');
       }
