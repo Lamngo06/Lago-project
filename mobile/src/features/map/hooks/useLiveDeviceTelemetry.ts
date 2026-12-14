@@ -112,12 +112,13 @@ export function useLiveDeviceTelemetry(): void {
     };
   }, [setLocationPermission, setTelemetry]);
 
-  // Real phone magnetometer / compass heading subscription (for Heading-Up Lock & direction beam)
+  // Real phone magnetometer / compass heading with circular EMA smoothing + deadzone (anti-jitter!)
   useEffect(() => {
     let headingSub: Location.LocationSubscription | null = null;
     let cancelled = false;
     let lastEmitMs = 0;
-    let lastDeg: number | null = null;
+    let smoothDeg: number | null = null;
+    let lastEmittedDeg: number | null = null;
 
     async function startHeading() {
       try {
@@ -128,18 +129,28 @@ export function useLiveDeviceTelemetry(): void {
           const raw = data.trueHeading >= 0 ? data.trueHeading : data.magHeading;
           if (!Number.isFinite(raw) || raw < 0) return;
 
-          const now = Date.now();
-          if (now - lastEmitMs < 140) return;
+          // Circular Exponential Moving Average (alpha = 0.22 absorbs magnetic spikes smoothly)
+          if (smoothDeg == null) {
+            smoothDeg = raw;
+          } else {
+            const shortestDelta = ((raw - smoothDeg + 540) % 360) - 180;
+            // Ignore tiny < 2 deg sensor noise before integrating
+            if (Math.abs(shortestDelta) < 2) return;
+            smoothDeg = (smoothDeg + shortestDelta * 0.22 + 360) % 360;
+          }
 
-          // Shortest-arc difference to suppress tiny magnetometer jitter
-          if (lastDeg != null) {
-            const diff = Math.abs(((raw - lastDeg + 540) % 360) - 180);
-            if (diff < 3) return;
+          const now = Date.now();
+          if (now - lastEmitMs < 320) return;
+
+          // Hysteresis deadzone: only push to UI/map when smoothed angle shifts >= 7 degrees
+          if (lastEmittedDeg != null) {
+            const diffFromLast = Math.abs(((smoothDeg - lastEmittedDeg + 540) % 360) - 180);
+            if (diffFromLast < 7) return;
           }
 
           lastEmitMs = now;
-          lastDeg = Math.round(raw);
-          setDeviceHeading(lastDeg);
+          lastEmittedDeg = Math.round(smoothDeg);
+          setDeviceHeading(lastEmittedDeg);
         });
       } catch {
         // Magnetometer unavailable on some emulators

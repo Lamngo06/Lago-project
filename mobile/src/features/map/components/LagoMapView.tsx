@@ -115,6 +115,8 @@ export const LagoMapView = forwardRef<LagoMapHandle, LagoMapViewProps>(function 
   const cameraRef = useRef<CameraRef>(null);
   const didInitialCenterRef = useRef(false);
   const prevCompassLockedRef = useRef(false);
+  const lastCameraBearingRef = useRef<number | null>(null);
+  const lastCameraPosRef = useRef<{ lat: number; lng: number } | null>(null);
 
   // Use GPS course heading when riding >= 5 km/h; otherwise live phone magnetometer heading
   const effectiveSelfHeading =
@@ -150,27 +152,57 @@ export const LagoMapView = forwardRef<LagoMapHandle, LagoMapViewProps>(function 
     });
   }, [selfTelemetry]);
 
-  // Heading-Up Compass Lock: smoothly rotate & tilt 3D map camera as the user turns phone or rides
+  // Heading-Up Compass Lock: rock-steady when still, buttery smooth glide when turning
   useEffect(() => {
     if (!selfTelemetry) return;
 
     if (compassLocked) {
-      prevCompassLockedRef.current = true;
+      const targetBearing = effectiveSelfHeading ?? 0;
+      const justLocked = !prevCompassLockedRef.current;
+
+      if (justLocked) {
+        prevCompassLockedRef.current = true;
+        lastCameraBearingRef.current = targetBearing;
+        lastCameraPosRef.current = { lat: selfTelemetry.lat, lng: selfTelemetry.lng };
+        cameraRef.current?.easeTo({
+          center: [selfTelemetry.lng, selfTelemetry.lat],
+          bearing: targetBearing,
+          pitch: 45,
+          zoom: 16.5,
+          duration: 550,
+        });
+        return;
+      }
+
+      // Only ease camera when bearing really turned >= 8 deg or GPS moved noticeably
+      const prevB = lastCameraBearingRef.current;
+      const bearingDiff =
+        prevB == null ? 999 : Math.abs(((targetBearing - prevB + 540) % 360) - 180);
+      const prevPos = lastCameraPosRef.current;
+      const movedEnough =
+        !prevPos ||
+        Math.abs(selfTelemetry.lat - prevPos.lat) > 0.00004 ||
+        Math.abs(selfTelemetry.lng - prevPos.lng) > 0.00004;
+
+      if (bearingDiff < 8 && !movedEnough) return;
+
+      lastCameraBearingRef.current = targetBearing;
+      lastCameraPosRef.current = { lat: selfTelemetry.lat, lng: selfTelemetry.lng };
       cameraRef.current?.easeTo({
         center: [selfTelemetry.lng, selfTelemetry.lat],
-        bearing: effectiveSelfHeading ?? 0,
-        pitch: 48,
-        zoom: 16.8,
-        duration: 240,
+        bearing: targetBearing,
+        pitch: 45,
+        duration: 420,
       });
     } else if (prevCompassLockedRef.current) {
       prevCompassLockedRef.current = false;
+      lastCameraBearingRef.current = null;
+      lastCameraPosRef.current = null;
       cameraRef.current?.easeTo({
         center: [selfTelemetry.lng, selfTelemetry.lat],
         bearing: 0,
         pitch: 0,
-        zoom: 15.2,
-        duration: 450,
+        duration: 480,
       });
     }
   }, [compassLocked, effectiveSelfHeading, selfTelemetry]);
