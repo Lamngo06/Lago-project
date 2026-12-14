@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react';
-import { Alert } from 'react-native';
+import { AppState } from 'react-native';
 import * as Battery from 'expo-battery';
 import * as Location from 'expo-location';
 import {
   isBackgroundDisabledByUser,
   isBackgroundTrackingRunning,
-  setBackgroundDisabledByUser,
   startBackgroundTracking,
+  stopBackgroundTracking,
 } from '../services/backgroundLocationTask';
 import { TelemetryFilter } from '../services/telemetryFilter';
 import { useLagoStore } from '../../../shared/store/useLagoStore';
@@ -22,7 +22,7 @@ export function useLiveDeviceTelemetry(): void {
   const setBattery = useLagoStore((s) => s.setBattery);
   const setLocationPermission = useLagoStore((s) => s.setLocationPermission);
   const setBgTrackingEnabled = useLagoStore((s) => s.setBgTrackingEnabled);
-  const bgPromptedRef = useRef(false);
+  const bgRequestedOnceRef = useRef(false);
 
   const filterRef = useRef(new TelemetryFilter());
   const privacyRef = useRef(privacyMode);
@@ -72,9 +72,10 @@ export function useLiveDeviceTelemetry(): void {
     };
   }, [setBattery]);
 
-  // Foreground GPS subscription (M3 will upgrade this to Background TaskManager)
+  // Foreground GPS + automatic default background tracking
   useEffect(() => {
     let subscription: Location.LocationSubscription | null = null;
+    let appStateSub: { remove: () => void } | null = null;
     let cancelled = false;
 
     async function startWatching() {
@@ -88,44 +89,49 @@ export function useLiveDeviceTelemetry(): void {
         }
         setLocationPermission('granted');
 
-        // Auto-enable background GPS by default unless the user explicitly turned it OFF
-        const userDisabledBg = await isBackgroundDisabledByUser();
-        if (!cancelled && !userDisabledBg) {
-          const alreadyRunning = await isBackgroundTrackingRunning();
+        // Default background GPS ON right after location permission (no extra Alert popup)
+        // Stops automatically if user disabled it in app OR turned off device GPS/Location
+        const syncBackgroundState = async (allowRequestPrompt: boolean) => {
+          if (cancelled) return;
+          const [userDisabledBg, servicesEnabled, alreadyRunning] = await Promise.all([
+            isBackgroundDisabledByUser(),
+            Location.hasServicesEnabledAsync().catch(() => true),
+            isBackgroundTrackingRunning(),
+          ]);
+
+          if (cancelled) return;
+
+          if (userDisabledBg || !servicesEnabled) {
+            if (alreadyRunning) await stopBackgroundTracking();
+            setBgTrackingEnabled(false);
+            return;
+          }
+
           if (alreadyRunning) {
             setBgTrackingEnabled(true);
-          } else {
-            const bgPerm = await Location.getBackgroundPermissionsAsync();
-            if (bgPerm.status === 'granted') {
-              const started = await startBackgroundTracking();
-              if (!cancelled) setBgTrackingEnabled(started.ok);
-            } else if (!bgPromptedRef.current && !cancelled) {
-              bgPromptedRef.current = true;
-              // Prominent disclosure before Android's "Allow all the time" screen (CH Play compliant)
-              Alert.alert(
-                'Bật vị trí chạy ngầm mặc định',
-                'Lago cần quyền vị trí "Luôn cho phép" để tiếp tục cập nhật vị trí & tốc độ cho bạn bè/đồng đội khi tắt màn hình. Bạn có thể chủ động tắt bất kỳ lúc nào trong mục Xem thêm.',
-                [
-                  {
-                    text: 'Tắt chạy ngầm',
-                    style: 'cancel',
-                    onPress: () => {
-                      setBackgroundDisabledByUser(true);
-                      setBgTrackingEnabled(false);
-                    },
-                  },
-                  {
-                    text: 'Cho phép chạy ngầm',
-                    onPress: async () => {
-                      const started = await startBackgroundTracking();
-                      if (!cancelled) setBgTrackingEnabled(started.ok);
-                    },
-                  },
-                ]
-              );
-            }
+            return;
           }
-        }
+
+          const bgPerm = await Location.getBackgroundPermissionsAsync();
+          if (bgPerm.status === 'granted') {
+            const started = await startBackgroundTracking();
+            if (!cancelled) setBgTrackingEnabled(started.ok);
+          } else if (allowRequestPrompt && !bgRequestedOnceRef.current) {
+            bgRequestedOnceRef.current = true;
+            const started = await startBackgroundTracking();
+            if (!cancelled) setBgTrackingEnabled(started.ok);
+          } else {
+            setBgTrackingEnabled(false);
+          }
+        };
+
+        await syncBackgroundState(true);
+
+        appStateSub = AppState.addEventListener('change', (nextState) => {
+          if (nextState === 'active') {
+            syncBackgroundState(false);
+          }
+        });
 
         subscription = await Location.watchPositionAsync(
           {
@@ -157,6 +163,7 @@ export function useLiveDeviceTelemetry(): void {
     return () => {
       cancelled = true;
       subscription?.remove();
+      appStateSub?.remove();
     };
   }, [setBgTrackingEnabled, setLocationPermission, setTelemetry]);
 
