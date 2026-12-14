@@ -25,6 +25,7 @@ import { playWalkieAudio } from './src/features/convoy/services/walkieService';
 import { LagoMapView, type LagoMapHandle } from './src/features/map/components/LagoMapView';
 import {
   LiveNotificationBanners,
+  MapRightFabs,
   MapTopHud,
 } from './src/features/map/components/MapTopHud';
 import { PeerDetailModal } from './src/features/map/components/PeerDetailModal';
@@ -468,15 +469,9 @@ function LagoHomeScreen({
           totalFriendsCount={friends.length}
           privacyIcon={privacyMeta.icon}
           privacyBadgeColor={privacyMeta.badgeColor}
-          hasActiveMyMap={Boolean(activeMyMap)}
           onOpenFriends={() => {
             if (isSupabaseConfigured) setFriendsOpen(true);
           }}
-          onOpenMyMaps={() => {
-            setRouteModalTab('mymaps');
-            setRouteSearchOpen(true);
-          }}
-          onRecenter={handleRecenter}
           onRefresh={() => {
             onRefreshCircle();
             showToast('Đã làm mới vị trí bạn bè');
@@ -531,7 +526,17 @@ function LagoHomeScreen({
           onDismissToast={() => setToastMessage(null)}
         />
 
-        <View style={{ flex: 1 }} pointerEvents="none" />
+        <View style={styles.midSpacer} pointerEvents="box-none">
+          <MapRightFabs
+            hasActiveMyMap={Boolean(activeMyMap)}
+            hasActiveRoute={Boolean(activeRoute)}
+            onRecenter={handleRecenter}
+            onOpenNavigation={() => {
+              setRouteModalTab('mymaps');
+              setRouteSearchOpen(true);
+            }}
+          />
+        </View>
 
         {activeTrip ? (
           <ConvoyQuickStrip
@@ -820,5 +825,11 @@ const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     paddingHorizontal: 14,
+  },
+  midSpacer: {
+    flex: 1,
+    alignItems: 'flex-end',
+    justifyContent: 'flex-end',
+    paddingBottom: 12,
   },
 });

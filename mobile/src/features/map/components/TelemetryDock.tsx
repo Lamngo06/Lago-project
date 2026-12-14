@@ -100,7 +100,7 @@ export function TelemetryDock({
         </Pressable>
 
         <Pressable style={styles.dockBtn} onPress={onPressMore}>
-          <Text style={styles.dockIcon}>☰</Text>
+          <Text style={styles.hamburgerIcon}>☰</Text>
           <Text style={styles.dockLabel}>Xem thêm</Text>
         </Pressable>
       </View>
@@ -184,6 +184,13 @@ const styles = StyleSheet.create({
   },
   dockIcon: {
     fontSize: 19,
+    color: '#FFFFFF',
+  },
+  hamburgerIcon: {
+    fontSize: 21,
+    color: '#FFFFFF',
+    fontWeight: '700',
+    lineHeight: 23,
   },
   badgeDot: {
     position: 'absolute',

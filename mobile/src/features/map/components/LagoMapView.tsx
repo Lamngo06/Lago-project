@@ -50,6 +50,11 @@ export interface LagoMapHandle {
   flyTo: (lng: number, lat: number, zoom?: number) => void;
 }
 
+function getPinBadgeLabel(index: number): string {
+  if (index < 26) return String.fromCharCode(65 + index);
+  return String(index + 1);
+}
+
 const WAYPOINT_META: Record<WaypointType, { icon: string; label: string }> = {
   fuel: { icon: '⛽', label: 'Trạm xăng' },
   rest: { icon: '☕', label: 'Quán nghỉ' },
@@ -366,8 +371,8 @@ export const LagoMapView = forwardRef<LagoMapHandle, LagoMapViewProps>(function 
           </Marker>
         ) : null}
 
-        {/* Synced Google My Maps Saved Pins (stops, food, fuel, viewpoints) */}
-        {(customMyMap?.pins ?? []).map((pin) => (
+        {/* Synced Google My Maps Saved Pins (A, B, C... stops) */}
+        {(customMyMap?.pins ?? []).map((pin, idx) => (
           <Marker
             key={pin.id}
             id={`mymap-${pin.id}`}
@@ -375,11 +380,11 @@ export const LagoMapView = forwardRef<LagoMapHandle, LagoMapViewProps>(function 
             onPress={() => onSelectMyMapPin?.(pin)}
           >
             <View style={mapStyles.wpWrap} collapsable={false}>
-              <View style={[mapStyles.wpCircle, { borderColor: '#FBBF24' }]}>
-                <Text style={mapStyles.wpIcon}>📌</Text>
+              <View style={mapStyles.myMapLetterCircle}>
+                <Text style={mapStyles.myMapLetterText}>{getPinBadgeLabel(idx)}</Text>
               </View>
-              <View style={[mapStyles.wpPill, { backgroundColor: '#FBBF24' }]}>
-                <Text style={mapStyles.wpText} numberOfLines={1}>
+              <View style={mapStyles.myMapLabelPill}>
+                <Text style={mapStyles.myMapLabelText} numberOfLines={1}>
                   {pin.name.slice(0, 16)}
                 </Text>
               </View>
@@ -592,5 +597,38 @@ const mapStyles = StyleSheet.create({
     color: '#06080D',
     fontSize: 8.5,
     fontWeight: '800',
+  },
+  myMapLetterCircle: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#FBBF24',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOpacity: 0.45,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  myMapLetterText: {
+    color: '#06080D',
+    fontSize: 13.5,
+    fontWeight: '900',
+  },
+  myMapLabelPill: {
+    marginTop: 2,
+    backgroundColor: 'rgba(11, 15, 25, 0.92)',
+    borderColor: 'rgba(251, 191, 36, 0.7)',
+    borderWidth: 1,
+    borderRadius: 99,
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+  },
+  myMapLabelText: {
+    color: '#FEF3C7',
+    fontSize: 9,
+    fontWeight: '700',
   },
 });

@@ -14,10 +14,7 @@ interface MapTopHudProps {
   totalFriendsCount: number;
   privacyIcon: string;
   privacyBadgeColor: string;
-  hasActiveMyMap: boolean;
   onOpenFriends: () => void;
-  onOpenMyMaps: () => void;
-  onRecenter: () => void;
   onRefresh: () => void;
   onOpenMore: () => void;
 }
@@ -28,10 +25,7 @@ export function MapTopHud({
   totalFriendsCount,
   privacyIcon,
   privacyBadgeColor,
-  hasActiveMyMap,
   onOpenFriends,
-  onOpenMyMaps,
-  onRecenter,
   onRefresh,
   onOpenMore,
 }: MapTopHudProps) {
@@ -45,20 +39,6 @@ export function MapTopHud({
       </Pressable>
 
       <View style={styles.topRightRow}>
-        <Pressable
-          style={[styles.iconPill, hasActiveMyMap && { borderColor: '#FBBF24' }]}
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-            onOpenMyMaps();
-          }}
-        >
-          <Text style={styles.shortcutIcon}>{hasActiveMyMap ? '🗺️' : '🧭'}</Text>
-        </Pressable>
-
-        <Pressable style={styles.iconPill} onPress={onRecenter}>
-          <Text style={styles.iconPillText}>⌖</Text>
-        </Pressable>
-
         <Pressable
           style={styles.iconPill}
           onPress={() => {
@@ -79,6 +59,51 @@ export function MapTopHud({
           <Text style={styles.shortcutIcon}>{privacyIcon}</Text>
         </Pressable>
       </View>
+    </View>
+  );
+}
+
+interface MapRightFabsProps {
+  hasActiveMyMap: boolean;
+  hasActiveRoute: boolean;
+  onRecenter: () => void;
+  onOpenNavigation: () => void;
+}
+
+export function MapRightFabs({
+  hasActiveMyMap,
+  hasActiveRoute,
+  onRecenter,
+  onOpenNavigation,
+}: MapRightFabsProps) {
+  return (
+    <View style={styles.rightFabsCol} pointerEvents="box-none">
+      {/* Recenter to current GPS location */}
+      <Pressable style={styles.recenterFab} onPress={onRecenter}>
+        <Text style={styles.recenterFabIcon}>⌖</Text>
+      </Pressable>
+
+      {/* Navigation Arrow / My Maps FAB */}
+      <Pressable
+        style={[
+          styles.navFab,
+          hasActiveRoute && styles.navFabActiveRoute,
+          hasActiveMyMap && !hasActiveRoute && styles.navFabMyMap,
+        ]}
+        onPress={() => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+          onOpenNavigation();
+        }}
+      >
+        <Text
+          style={[
+            styles.navFabArrow,
+            (hasActiveRoute || hasActiveMyMap) && styles.navFabArrowDark,
+          ]}
+        >
+          ➤
+        </Text>
+      </Pressable>
     </View>
   );
 }
@@ -209,6 +234,60 @@ const styles = StyleSheet.create({
   },
   shortcutIcon: {
     fontSize: 14,
+  },
+  rightFabsCol: {
+    alignItems: 'center',
+    gap: 10,
+  },
+  recenterFab: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: 'rgba(11, 15, 25, 0.92)',
+    borderColor: colors.borderStrong,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOpacity: 0.4,
+    shadowRadius: 6,
+    elevation: 6,
+  },
+  recenterFabIcon: {
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '700',
+  },
+  navFab: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: colors.cyan,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: colors.cyan,
+    shadowOpacity: 0.45,
+    shadowRadius: 8,
+    elevation: 7,
+  },
+  navFabActiveRoute: {
+    backgroundColor: colors.emerald,
+    shadowColor: colors.emerald,
+  },
+  navFabMyMap: {
+    backgroundColor: '#FBBF24',
+    shadowColor: '#FBBF24',
+  },
+  navFabArrow: {
+    color: '#06080D',
+    fontSize: 20,
+    fontWeight: '900',
+    transform: [{ rotate: '-45deg' }, { translateX: 1 }, { translateY: -1 }],
+  },
+  navFabArrowDark: {
+    color: '#06080D',
   },
   myMapPillBanner: {
     marginTop: 8,

@@ -240,8 +240,13 @@ export function RouteSearchModal({
                   {activeMyMap.pins.length > 0 ? (
                     <View style={{ gap: 6, marginTop: 6 }}>
                       <Text style={styles.sectionLabel}>Các điểm ghim trong My Maps</Text>
-                      {activeMyMap.pins.map((pin) => (
+                      {activeMyMap.pins.map((pin, idx) => (
                         <View key={pin.id} style={styles.pinRow}>
+                          <View style={styles.pinLetterBadge}>
+                            <Text style={styles.pinLetterText}>
+                              {idx < 26 ? String.fromCharCode(65 + idx) : String(idx + 1)}
+                            </Text>
+                          </View>
                           <Pressable
                             style={{ flex: 1 }}
                             onPress={() => {
@@ -250,7 +255,7 @@ export function RouteSearchModal({
                             }}
                           >
                             <Text style={styles.pinName} numberOfLines={1}>
-                              📌 {pin.name}
+                              {pin.name}
                             </Text>
                             {pin.description ? (
                               <Text style={styles.pinDesc} numberOfLines={1}>
@@ -578,11 +583,24 @@ const styles = StyleSheet.create({
   pinRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 9,
     backgroundColor: 'rgba(255,255,255,0.03)',
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
+  },
+  pinLetterBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: '#FBBF24',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pinLetterText: {
+    color: '#06080D',
+    fontSize: 11.5,
+    fontWeight: '900',
   },
   pinName: {
     color: colors.textPrimary,
