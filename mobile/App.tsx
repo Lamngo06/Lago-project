@@ -1,53 +1,18 @@
 // Must be imported at top-level so TaskManager registers background GPS on OS wakeup
-import './src/services/backgroundLocationTask';
+import './src/features/map/services/backgroundLocationTask';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as Haptics from 'expo-haptics';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { CameraCaptureModal } from './src/components/CameraCaptureModal';
-import { FriendsFeedModal } from './src/components/FriendsFeedModal';
-import { GeoPhotoModal } from './src/components/GeoPhotoModal';
-import { LagoMapView, type LagoMapHandle } from './src/components/LagoMapView';
-import { MoreMenuModal } from './src/components/MoreMenuModal';
-import { PeerDetailModal } from './src/components/PeerDetailModal';
-import { RouteSearchModal } from './src/components/RouteSearchModal';
-import { TripRecapModal } from './src/components/TripRecapModal';
-import { TripRoomModal } from './src/components/TripRoomModal';
-import { useLiveDeviceTelemetry } from './src/hooks/useLiveDeviceTelemetry';
-import { useSupabaseSync } from './src/hooks/useSupabaseSync';
-import { isSupabaseConfigured, supabase } from './src/lib/supabase';
-import { AuthScreen } from './src/screens/AuthScreen';
-import { ProfileSetupScreen } from './src/screens/ProfileSetupScreen';
+import { AuthScreen } from './src/features/auth/screens/AuthScreen';
+import { ProfileSetupScreen } from './src/features/auth/screens/ProfileSetupScreen';
 import {
-  setBackgroundSleepFlag,
-  startBackgroundTracking,
-  stopBackgroundTracking,
-} from './src/services/backgroundLocationTask';
-import { deleteMyAccount, updateMyPrivacyMode } from './src/services/lagoApi';
-import {
-  loadSavedSoloMyMap,
-  saveSoloMyMap,
-} from './src/services/myMapsService';
-import { clusterGeoPhotos, type PhotoCluster } from './src/services/photoClustering';
-import {
-  fetchDrivingRoute,
-  formatDurationMinutes,
-  selectRouteOption,
-  type ActiveNavigationRoute,
-  type PlaceSearchResult,
-  type RouteVehicleMode,
-} from './src/services/routeService';
-import { shouldRecordTrailPoint } from './src/services/telemetryFilter';
+  ConvoyQuickStrip,
+  ConvoyTopBanners,
+} from './src/features/convoy/components/ConvoyHudOverlay';
+import { TripRoomModal } from './src/features/convoy/components/TripRoomModal';
 import {
   addTripWaypoint,
   computeConvoySpreadKm,
@@ -55,10 +20,52 @@ import {
   setTripCustomMap,
   setTripDestination,
   toggleTripSos,
-} from './src/services/tripService';
-import { playWalkieAudio } from './src/services/walkieService';
-import { useLagoStore } from './src/store/useLagoStore';
-import { colors, radius } from './src/theme/tokens';
+} from './src/features/convoy/services/tripService';
+import { playWalkieAudio } from './src/features/convoy/services/walkieService';
+import { LagoMapView, type LagoMapHandle } from './src/features/map/components/LagoMapView';
+import {
+  LiveNotificationBanners,
+  MapTopHud,
+} from './src/features/map/components/MapTopHud';
+import { PeerDetailModal } from './src/features/map/components/PeerDetailModal';
+import { TelemetryDock } from './src/features/map/components/TelemetryDock';
+import { useLiveDeviceTelemetry } from './src/features/map/hooks/useLiveDeviceTelemetry';
+import {
+  setBackgroundSleepFlag,
+  startBackgroundTracking,
+  stopBackgroundTracking,
+} from './src/features/map/services/backgroundLocationTask';
+import { shouldRecordTrailPoint } from './src/features/map/services/telemetryFilter';
+import { CameraCaptureModal } from './src/features/photos/components/CameraCaptureModal';
+import { FriendsFeedModal } from './src/features/photos/components/FriendsFeedModal';
+import { GeoPhotoModal } from './src/features/photos/components/GeoPhotoModal';
+import { PhotoClusterStrip } from './src/features/photos/components/PhotoClusterStrip';
+import { clusterGeoPhotos, type PhotoCluster } from './src/features/photos/services/photoClustering';
+import {
+  pinLagoWidgetToHomeScreen,
+  syncPhotoToHomeWidget,
+} from './src/features/photos/widget/widgetStorage';
+import { TripRecapModal } from './src/features/recap/components/TripRecapModal';
+import { ActiveRouteBanner } from './src/features/routing/components/ActiveRouteBanner';
+import { RouteSearchModal } from './src/features/routing/components/RouteSearchModal';
+import {
+  loadSavedSoloMyMap,
+  saveSoloMyMap,
+} from './src/features/routing/services/myMapsService';
+import {
+  fetchDrivingRoute,
+  formatDurationMinutes,
+  selectRouteOption,
+  type ActiveNavigationRoute,
+  type PlaceSearchResult,
+  type RouteVehicleMode,
+} from './src/features/routing/services/routeService';
+import { MoreMenuModal } from './src/features/settings/components/MoreMenuModal';
+import { useSupabaseSync } from './src/shared/hooks/useSupabaseSync';
+import { isSupabaseConfigured, supabase } from './src/shared/lib/supabase';
+import { deleteMyAccount, updateMyPrivacyMode } from './src/shared/services/lagoApi';
+import { useLagoStore } from './src/shared/store/useLagoStore';
+import { colors } from './src/shared/theme/tokens';
 import type {
   CustomMyMapData,
   GeoPhotoItem,
@@ -67,11 +74,7 @@ import type {
   RecordedTrackPoint,
   VisiblePeerLocation,
   WaypointType,
-} from './src/types/lago';
-import {
-  pinLagoWidgetToHomeScreen,
-  syncPhotoToHomeWidget,
-} from './src/widget/widgetStorage';
+} from './src/shared/types/lago';
 
 const PRIVACY_LABELS: Record<PrivacyMode, { icon: string; title: string; badgeColor: string }> = {
   live: { icon: '🟢', title: 'Live · Chính xác', badgeColor: colors.emerald },
@@ -79,13 +82,6 @@ const PRIVACY_LABELS: Record<PrivacyMode, { icon: string; title: string; badgeCo
   frozen: { icon: '🧊', title: 'Frozen · Đóng băng', badgeColor: colors.iceBlue },
   sleeping: { icon: '💤', title: 'Sleep · Ngắt GPS', badgeColor: colors.textMuted },
 };
-
-const QUICK_WAYPOINTS: Array<{ type: WaypointType; label: string }> = [
-  { type: 'fuel', label: '⛽ Trạm xăng' },
-  { type: 'rest', label: '☕ Quán nghỉ' },
-  { type: 'hazard', label: '⚠️ Đường xấu' },
-  { type: 'traffic', label: '🚦 Kẹt xe' },
-];
 
 function LagoHomeScreen({
   onRefreshCircle,
@@ -148,7 +144,6 @@ function LagoHomeScreen({
   const [dismissedAlertKey, setDismissedAlertKey] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Restore saved solo Google My Maps overlay on startup
   useEffect(() => {
     loadSavedSoloMyMap().then((saved) => {
       if (saved) setSoloMyMap(saved);
@@ -177,25 +172,26 @@ function LagoHomeScreen({
   );
   const primaryAlert = convoyAlerts[0] ?? null;
   const activeAlertKey = primaryAlert ? `${primaryAlert.user_id}_${primaryAlert.kind}` : null;
+  const visiblePrimaryAlert =
+    primaryAlert && activeAlertKey !== dismissedAlertKey ? primaryAlert : null;
 
-  // Cluster Geo-Photos taken within 5 meters into swipeable photo stacks
   const photoClusters: PhotoCluster[] = useMemo(
     () => clusterGeoPhotos(geoPhotos, 5),
     [geoPhotos]
   );
-
   const selectedClusterPhotos: GeoPhotoItem[] = useMemo(() => {
     if (!selectedClusterId) return [];
-    const found = photoClusters.find((c) => c.id === selectedClusterId);
-    return found ? found.photos : [];
+    return photoClusters.find((c) => c.id === selectedClusterId)?.photos ?? [];
   }, [photoClusters, selectedClusterId]);
 
-  // Record filtered session track in memory ONLY for Trip Recap (not rendered on live map)
+  // Record anti-drift track in memory only for Trip Recap
   useEffect(() => {
     if (!telemetry) return;
-
     setSessionTrack((prev) => {
-      const last = prev.length > 0 ? { lat: prev[prev.length - 1].lat, lng: prev[prev.length - 1].lng } : null;
+      const last =
+        prev.length > 0
+          ? { lat: prev[prev.length - 1].lat, lng: prev[prev.length - 1].lng }
+          : null;
       if (
         !shouldRecordTrailPoint(last, {
           lat: telemetry.lat,
@@ -206,21 +202,20 @@ function LagoHomeScreen({
       ) {
         return prev;
       }
-      const point: RecordedTrackPoint = {
-        lat: telemetry.lat,
-        lng: telemetry.lng,
-        speedKmh: telemetry.speedKmh,
-        timestampMs: telemetry.updatedAt,
-      };
-      const next = [...prev, point];
+      const next = [
+        ...prev,
+        {
+          lat: telemetry.lat,
+          lng: telemetry.lng,
+          speedKmh: telemetry.speedKmh,
+          timestampMs: telemetry.updatedAt,
+        },
+      ];
       return next.length > 600 ? next.slice(next.length - 600) : next;
     });
   }, [telemetry]);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-  };
-
+  const showToast = (msg: string) => setToastMessage(msg);
   const triggerToast = (msg: string) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     showToast(msg);
@@ -259,9 +254,7 @@ function LagoHomeScreen({
     setMoreOpen(false);
     const ok = await pinLagoWidgetToHomeScreen();
     if (ok) {
-      if (geoPhotos.length > 0) {
-        syncPhotoToHomeWidget(geoPhotos[0], telemetry);
-      }
+      if (geoPhotos.length > 0) syncPhotoToHomeWidget(geoPhotos[0], telemetry);
       showToast('🧩 Đã mở hộp thoại ghim Lago Widget 2×2 ra Màn hình chính!');
     } else {
       showToast('Nhấn giữ màn hình chính Android → Tiện ích (Widgets) → chọn Lago');
@@ -272,7 +265,6 @@ function LagoHomeScreen({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setPrivacyMode(next);
     await setBackgroundSleepFlag(next === 'sleeping');
-
     if (session?.user?.id && isSupabaseConfigured && next !== 'sleeping') {
       try {
         const updated = await updateMyPrivacyMode(session.user.id, next);
@@ -284,13 +276,6 @@ function LagoHomeScreen({
     } else {
       showToast(`Đã chuyển → ${PRIVACY_LABELS[next].title}`);
     }
-  };
-
-  const handleLocateFriend = (friendId: string) => {
-    const found = peers.find((p) => p.user_id === friendId);
-    if (!found) return;
-    mapRef.current?.flyTo(found.lng, found.lat, 15.5);
-    setSelectedPeer(found);
   };
 
   const handleStartRoute = async (
@@ -340,11 +325,7 @@ function LagoHomeScreen({
   const handleSetConvoyDestination = async (place: PlaceSearchResult) => {
     if (!activeTrip) return;
     try {
-      await setTripDestination(activeTrip.room.id, {
-        name: place.name,
-        lat: place.lat,
-        lng: place.lng,
-      });
+      await setTripDestination(activeTrip.room.id, place);
       onNotifyTripUpdate(activeTrip.room.id);
       await onRefreshCircle();
       await handleStartRoute(place);
@@ -357,12 +338,8 @@ function LagoHomeScreen({
   const handleSyncSoloMyMap = (map: CustomMyMapData) => {
     setSoloMyMap(map);
     saveSoloMyMap(map);
-    if (map.center) {
-      mapRef.current?.flyTo(map.center.lng, map.center.lat, 12.2);
-    }
-    showToast(
-      `🗺️ Đã tải "${map.title}" (${map.lines.length} tuyến · ${map.pins.length} điểm)`
-    );
+    if (map.center) mapRef.current?.flyTo(map.center.lng, map.center.lat, 12.2);
+    showToast(`🗺️ Đã tải "${map.title}" (${map.lines.length} tuyến · ${map.pins.length} điểm)`);
   };
 
   const handleSyncConvoyMyMap = async (map: CustomMyMapData) => {
@@ -370,9 +347,7 @@ function LagoHomeScreen({
     await setTripCustomMap(activeTrip.room.id, map);
     onNotifyTripUpdate(activeTrip.room.id);
     await onRefreshCircle();
-    if (map.center) {
-      mapRef.current?.flyTo(map.center.lng, map.center.lat, 12.2);
-    }
+    if (map.center) mapRef.current?.flyTo(map.center.lng, map.center.lat, 12.2);
     showToast(`🏍️ Đã đồng bộ "${map.title}" cho cả đoàn!`);
   };
 
@@ -393,11 +368,6 @@ function LagoHomeScreen({
     }
   };
 
-  const handleSelectMyMapPin = (pin: MyMapPin) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    handleStartRoute({ lat: pin.lat, lng: pin.lng, name: pin.name });
-  };
-
   const handleToggleMySos = async () => {
     if (!activeTrip) return;
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
@@ -411,9 +381,7 @@ function LagoHomeScreen({
       onNotifyTripUpdate(activeTrip.room.id);
       await onRefreshCircle();
       showToast(
-        nextSos
-          ? '🆘 Đã phát cảnh báo Cần hỗ trợ tới toàn đoàn!'
-          : '✅ Đã tắt cảnh báo hỗ trợ.'
+        nextSos ? '🆘 Đã phát cảnh báo Cần hỗ trợ tới toàn đoàn!' : '✅ Đã tắt cảnh báo hỗ trợ.'
       );
     } catch (e: unknown) {
       showToast(e instanceof Error ? e.message : 'Không thể gửi tín hiệu SOS.');
@@ -427,12 +395,7 @@ function LagoHomeScreen({
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     try {
-      const wp = await addTripWaypoint(
-        activeTrip.room.id,
-        type,
-        telemetry.lat,
-        telemetry.lng
-      );
+      const wp = await addTripWaypoint(activeTrip.room.id, type, telemetry.lat, telemetry.lng);
       prependTripWaypoint(wp);
       onNotifyTripUpdate(activeTrip.room.id);
       showToast(`Đã ghim ${label} lên bản đồ đoàn!`);
@@ -456,8 +419,6 @@ function LagoHomeScreen({
     await deleteMyAccount(uid);
   };
 
-  const speedKmh = telemetry?.speedKmh ?? 0;
-  const isHighSpeed = telemetry?.isHighSpeed ?? false;
   const privacyMeta = PRIVACY_LABELS[privacyMode];
   const initials = (profile?.display_name || 'B').slice(0, 2).toUpperCase();
 
@@ -465,7 +426,6 @@ function LagoHomeScreen({
     <View style={styles.root}>
       <StatusBar style="light" />
 
-      {/* 100% Full-Screen Dark-First Vector Map (MapLibre Native 60fps, zero live trail clutter) */}
       <LagoMapView
         ref={mapRef}
         selfInitials={initials}
@@ -495,466 +455,162 @@ function LagoHomeScreen({
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
           handleStartRoute(dest);
         }}
-        onSelectMyMapPin={handleSelectMyMapPin}
+        onSelectMyMapPin={(pin: MyMapPin) => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+          handleStartRoute({ lat: pin.lat, lng: pin.lng, name: pin.name });
+        }}
       />
 
-      {/* Floating Overlay HUD & Thumb-Zone UI (pointerEvents="box-none" lets map pan freely) */}
       <SafeAreaView style={styles.overlay} edges={['top', 'bottom']} pointerEvents="box-none">
-        {/* Top Floating HUD */}
-        <View style={styles.topHud} pointerEvents="box-none">
-          <Pressable
-            style={styles.modePill}
-            onPress={() => {
-              if (isSupabaseConfigured) setFriendsOpen(true);
-            }}
-          >
-            <View style={[styles.statusDot, { backgroundColor: privacyMeta.badgeColor }]} />
-            <Text style={styles.modePillText}>
-              {profile
-                ? `@${profile.username} · ${peers.length}/${friends.length} online`
-                : 'LAGO · Dark Map'}
-            </Text>
-          </Pressable>
+        <MapTopHud
+          username={profile?.username}
+          onlinePeersCount={peers.length}
+          totalFriendsCount={friends.length}
+          privacyIcon={privacyMeta.icon}
+          privacyBadgeColor={privacyMeta.badgeColor}
+          hasActiveMyMap={Boolean(activeMyMap)}
+          onOpenFriends={() => {
+            if (isSupabaseConfigured) setFriendsOpen(true);
+          }}
+          onOpenMyMaps={() => {
+            setRouteModalTab('mymaps');
+            setRouteSearchOpen(true);
+          }}
+          onRecenter={handleRecenter}
+          onRefresh={() => {
+            onRefreshCircle();
+            showToast('Đã làm mới vị trí bạn bè');
+          }}
+          onOpenMore={() => setMoreOpen(true)}
+        />
 
-          <View style={styles.topRightRow}>
-            <Pressable
-              style={[styles.iconPill, activeMyMap && { borderColor: '#FBBF24' }]}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                setRouteModalTab('mymaps');
-                setRouteSearchOpen(true);
-              }}
-            >
-              <Text style={styles.privacyShortcutIcon}>{activeMyMap ? '🗺️' : '🧭'}</Text>
-            </Pressable>
-            <Pressable style={styles.iconPill} onPress={handleRecenter}>
-              <Text style={styles.iconPillText}>⌖</Text>
-            </Pressable>
-            <Pressable
-              style={styles.iconPill}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                onRefreshCircle();
-                showToast('Đã làm mới vị trí bạn bè');
-              }}
-            >
-              <Text style={styles.iconPillText}>↻</Text>
-            </Pressable>
-            <Pressable
-              style={styles.iconPill}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                setMoreOpen(true);
-              }}
-            >
-              <Text style={styles.privacyShortcutIcon}>{privacyMeta.icon}</Text>
-            </Pressable>
-          </View>
-        </View>
-
-        {/* Compact Synced Google My Maps Banner */}
-        {activeMyMap && !activeRoute ? (
-          <Pressable
-            style={styles.myMapPillBanner}
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              setRouteModalTab('mymaps');
-              setRouteSearchOpen(true);
-            }}
-          >
-            <Text style={styles.myMapPillText} numberOfLines={1}>
-              🗺️ {activeMyMap.title} · {activeMyMap.lines.length} tuyến · {activeMyMap.pins.length} điểm
-            </Text>
-            <Text style={styles.myMapPillAction}>Chi tiết ›</Text>
-          </Pressable>
-        ) : null}
-
-        {/* Active Navigation Road Route Banner (Motorbike / Car + Route Alternatives) */}
         {activeRoute ? (
-          <View
-            style={[
-              styles.routeBanner,
-              activeRoute.vehicleMode === 'car' && styles.routeBannerCar,
-            ]}
-          >
-            <View style={styles.routeTopRow}>
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={[
-                    styles.routeBannerTitle,
-                    activeRoute.vehicleMode === 'car' && { color: '#38BDF8' },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {activeRoute.vehicleMode === 'car' ? '🚗' : '🏍️'}{' '}
-                  {activeRoute.distanceKm.toFixed(1)} km · ~{formatDurationMinutes(activeRoute.durationMin)}
-                  {activeRoute.options[activeRoute.selectedIndex]?.hasHighway
-                    ? ' · Có cao tốc'
-                    : activeRoute.vehicleMode === 'motorcycle'
-                      ? ' · Tránh cao tốc'
-                      : ''}
-                </Text>
-                <Text style={styles.routeBannerSub} numberOfLines={1}>
-                  Tới {activeRoute.destinationName}
-                </Text>
-              </View>
-              <Pressable
-                style={styles.routeClearBtn}
-                onPress={() => setActiveRoute(null)}
-              >
-                <Text style={styles.routeClearText}>✕ Tắt</Text>
-              </Pressable>
-            </View>
-
-            {/* 1-Tap Vehicle Mode & Alternative Routes Switcher */}
-            <View style={styles.routeControlsRow}>
-              <View style={styles.routeModeToggle}>
-                <Pressable
-                  style={[
-                    styles.routeModePill,
-                    activeRoute.vehicleMode === 'motorcycle' && styles.routeModePillMoto,
-                  ]}
-                  onPress={() => handleSwitchActiveRouteVehicle('motorcycle')}
-                  disabled={routeLoading}
-                >
-                  <Text style={styles.routeModeText}>🏍️ Xe máy</Text>
-                </Pressable>
-                <Pressable
-                  style={[
-                    styles.routeModePill,
-                    activeRoute.vehicleMode === 'car' && styles.routeModePillCar,
-                  ]}
-                  onPress={() => handleSwitchActiveRouteVehicle('car')}
-                  disabled={routeLoading}
-                >
-                  <Text style={styles.routeModeText}>🚗 Ô tô</Text>
-                </Pressable>
-              </View>
-
-              {activeRoute.options.length > 1 ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: 6 }}
-                >
-                  {activeRoute.options.map((opt, idx) => {
-                    const active = idx === activeRoute.selectedIndex;
-                    return (
-                      <Pressable
-                        key={opt.id}
-                        style={[
-                          styles.routeAltPill,
-                          active && styles.routeAltPillActive,
-                        ]}
-                        onPress={() => {
-                          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                          setActiveRoute(selectRouteOption(activeRoute, idx));
-                        }}
-                      >
-                        <Text
-                          style={[
-                            styles.routeAltText,
-                            active && styles.routeAltTextActive,
-                          ]}
-                        >
-                          {opt.label} · {opt.distanceKm}km ({formatDurationMinutes(opt.durationMin)})
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </ScrollView>
-              ) : null}
-            </View>
-          </View>
+          <ActiveRouteBanner
+            route={activeRoute}
+            loading={routeLoading}
+            onSwitchVehicle={handleSwitchActiveRouteVehicle}
+            onSelectOption={(idx) => setActiveRoute(selectRouteOption(activeRoute, idx))}
+            onClear={() => setActiveRoute(null)}
+          />
         ) : null}
 
-        {/* Active Convoy Mode Banner (M7 / Convoy Pro) */}
         {activeTrip ? (
-          <Pressable
-            style={styles.convoyBanner}
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              setTripOpen(true);
+          <ConvoyTopBanners
+            activeTrip={activeTrip}
+            currentUserId={session?.user?.id ?? null}
+            convoySpreadKm={convoySpreadKm}
+            sosMembers={sosMembers}
+            primaryAlert={visiblePrimaryAlert}
+            onOpenTripModal={() => setTripOpen(true)}
+            onRouteToSosMember={(member) => {
+              const targetPeer = peers.find((p) => p.user_id === member.user_id);
+              if (targetPeer) {
+                handleStartRoute({
+                  lat: targetPeer.lat,
+                  lng: targetPeer.lng,
+                  name: `Hỗ trợ ${targetPeer.display_name}`,
+                });
+              }
             }}
-          >
-            <View style={styles.convoyBadge}>
-              <Text style={styles.convoyBadgeText}>CONVOY</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.convoyTitle} numberOfLines={1}>
-                {activeTrip.room.title} · {activeTrip.members.length} xe
-                {convoySpreadKm != null ? ` · Dài ${convoySpreadKm.toFixed(1)} km` : ''}
-              </Text>
-              <Text style={styles.convoyMeta} numberOfLines={1}>
-                PIN: {activeTrip.room.room_code}
-                {activeTrip.room.destination ? ` · 📍 ${activeTrip.room.destination.name}` : ' · Chạm gửi link Zalo / QR'}
-              </Text>
-            </View>
-            <Text style={styles.convoyChevron}>›</Text>
-          </Pressable>
+            onDismissAlert={() => setDismissedAlertKey(activeAlertKey)}
+          />
         ) : null}
 
-        {/* SOS Emergency Banner (Hỏng xe / Cần hỗ trợ) */}
-        {sosMembers.length > 0 ? (
-          <View style={styles.sosBanner}>
-            <Text style={styles.sosText} numberOfLines={2}>
-              🆘 {sosMembers[0].display_name}: {sosMembers[0].sos_note || 'Cần hỗ trợ / Kiểm tra xe!'}
-            </Text>
-            {sosMembers[0].user_id !== session?.user?.id ? (
-              <Pressable
-                style={styles.sosRouteBtn}
-                onPress={() => {
-                  const targetPeer = peers.find((p) => p.user_id === sosMembers[0].user_id);
-                  if (targetPeer) {
-                    handleStartRoute({
-                      lat: targetPeer.lat,
-                      lng: targetPeer.lng,
-                      name: `Hỗ trợ ${targetPeer.display_name}`,
-                    });
-                  }
-                }}
-              >
-                <Text style={styles.sosRouteText}>🧭 Dò đường</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        ) : null}
+        <LiveNotificationBanners
+          activeMyMap={activeMyMap}
+          hasActiveRoute={Boolean(activeRoute)}
+          incomingWalkie={incomingWalkie}
+          incomingEmoji={incomingEmoji}
+          toastMessage={toastMessage}
+          onOpenMyMapDetails={() => {
+            setRouteModalTab('mymaps');
+            setRouteSearchOpen(true);
+          }}
+          onPlayWalkie={playWalkieAudio}
+          onDismissWalkie={() => setIncomingWalkie(null)}
+          onDismissToast={() => setToastMessage(null)}
+        />
 
-        {/* Convoy Separation / Unusual Stop Alert Banner */}
-        {primaryAlert && activeAlertKey !== dismissedAlertKey ? (
-          <View style={styles.alertBanner}>
-            <Text style={styles.alertText}>⚠️ {primaryAlert.message}</Text>
-            <Pressable onPress={() => setDismissedAlertKey(activeAlertKey)}>
-              <Text style={styles.alertClose}>✕</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {/* Incoming Walkie-Talkie Voice Banner */}
-        {incomingWalkie ? (
-          <View style={styles.walkieBanner}>
-            <Pressable
-              style={styles.walkiePlayArea}
-              onPress={() => {
-                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                playWalkieAudio(incomingWalkie.audio_url);
-              }}
-            >
-              <Text style={styles.walkieBannerText} numberOfLines={1}>
-                🔊 {incomingWalkie.from_name} nói ({incomingWalkie.duration_sec}s) · ▶ Phát ngay
-              </Text>
-            </Pressable>
-            <Pressable onPress={() => setIncomingWalkie(null)}>
-              <Text style={styles.alertClose}>✕</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {/* Incoming Live Emoji Notification */}
-        {incomingEmoji ? (
-          <View style={styles.emojiBanner}>
-            <Text style={styles.emojiBannerText}>
-              {incomingEmoji.emoji} {incomingEmoji.from_name} vừa thả cảm xúc cho bạn!
-            </Text>
-          </View>
-        ) : null}
-
-        {/* Optional Floating Toast */}
-        {toastMessage ? (
-          <Pressable style={styles.toastBanner} onPress={() => setToastMessage(null)}>
-            <Text style={styles.toastText}>{toastMessage}</Text>
-          </Pressable>
-        ) : null}
-
-        {/* Spacer pushes telemetry + dock into Thumb-Zone (bottom 1/3) */}
         <View style={{ flex: 1 }} pointerEvents="none" />
 
-        {/* Quick Waypoints + 1-Tap SOS Strip (visible when in an active Convoy / Trip Room) */}
         {activeTrip ? (
-          <View style={styles.waypointsStrip}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={{ gap: 8 }}
-            >
-              <Pressable
-                style={[styles.wpChip, mySosActive ? styles.sosChipActive : styles.sosChip]}
-                onPress={handleToggleMySos}
-              >
-                <Text style={styles.wpChipText}>
-                  {mySosActive ? '✅ Đang báo hỗ trợ (Tắt)' : '🔧 Hỏng xe / Hỗ trợ'}
-                </Text>
-              </Pressable>
-              {QUICK_WAYPOINTS.map((wp) => (
-                <Pressable
-                  key={wp.type}
-                  style={styles.wpChip}
-                  onPress={() => handleDropWaypoint(wp.type, wp.label)}
-                >
-                  <Text style={styles.wpChipText}>{wp.label}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          </View>
+          <ConvoyQuickStrip
+            mySosActive={mySosActive}
+            onToggleSos={handleToggleMySos}
+            onDropWaypoint={handleDropWaypoint}
+          />
         ) : null}
 
-        {/* Quick 24h Geo-Photos Strip (clustered within 5m; tap to flip cards!) */}
-        {photoClusters.length > 0 ? (
-          <View style={styles.photoStripWrap}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.photoStripContent}
-            >
-              {photoClusters.slice(0, 12).map((cluster) => {
-                const cover = cluster.photos[0];
-                const stackCount = cluster.photos.length;
-                return (
-                  <Pressable
-                    key={cluster.id}
-                    style={styles.photoStripSlot}
-                    onPress={() => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                      setSelectedClusterId(cluster.id);
-                    }}
-                  >
-                    {stackCount > 1 ? <View style={styles.photoStripBackCard} /> : null}
-                    <View style={styles.photoStripItem}>
-                      <Image
-                        source={{ uri: cover.thumb_url }}
-                        style={styles.photoStripImg}
-                        resizeMode="cover"
-                      />
-                      <View style={styles.photoStripBadge}>
-                        <Text style={styles.photoStripBadgeText} numberOfLines={1}>
-                          {`${(cover.sender_name || 'B').slice(0, 2).toUpperCase()}${stackCount > 1 ? ` ×${stackCount}` : ''}`}
-                        </Text>
-                      </View>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          </View>
-        ) : null}
+        <PhotoClusterStrip
+          clusters={photoClusters}
+          onSelectCluster={setSelectedClusterId}
+        />
 
-        {/* Self Telemetry Bar */}
-        <View style={styles.selfTelemetryBar}>
-          <View style={[styles.speedBox, isHighSpeed && styles.speedBoxHigh]}>
-            <Text style={[styles.speedNumber, isHighSpeed && styles.speedNumberHigh]}>
-              {privacyMode === 'live' ? speedKmh : '--'}
-            </Text>
-            <Text style={styles.speedUnit}>km/h</Text>
-          </View>
-          <View style={styles.selfMeta}>
-            <Text style={styles.selfPrimaryText} numberOfLines={1}>
-              {privacyMeta.icon} {privacyMeta.title}
-            </Text>
-            <Text style={styles.selfSecondaryText} numberOfLines={1}>
-              {isHighSpeed
-                ? '🔥 Tốc độ cao (> 60 km/h)'
-                : `${realtimeConnected ? '⚡ Realtime' : '⏳ Offline'}${
-                    bgTrackingEnabled ? ' · 🛰️ Nền' : ''
-                  }${offlineBufferedCount > 0 ? ` · Đệm ${offlineBufferedCount}` : ''}${
-                    lastSyncedAt
-                      ? ` · ${new Date(lastSyncedAt).toTimeString().slice(0, 5)}`
-                      : ''
-                  } · ${isCharging ? '⚡' : '🔋'}${batteryLevel ?? '--'}%`}
-            </Text>
-          </View>
-        </View>
-
-        {/* Thumb-Zone Dock */}
-        <View style={styles.thumbDock}>
-          <Pressable
-            style={styles.dockBtn}
-            onPress={() => {
-              if (!isSupabaseConfigured) {
-                triggerToast('Điền mobile/.env Supabase để mở Vòng tròn bạn bè');
-                return;
-              }
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              setFriendsOpen(true);
-            }}
-          >
-            <View>
-              <Text style={styles.dockIcon}>👥</Text>
-              {incomingRequests.length > 0 ? <View style={styles.badgeDot} /> : null}
-            </View>
-            <Text style={styles.dockLabel}>Bạn bè</Text>
-          </Pressable>
-
-          <Pressable
-            style={styles.dockBtn}
-            onPress={() => {
-              if (!isSupabaseConfigured || !session?.user?.id) {
-                triggerToast('Đăng nhập Supabase để tạo/vào phòng lập đoàn');
-                return;
-              }
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              setTripOpen(true);
-            }}
-          >
-            <View>
-              <Text style={styles.dockIcon}>🏍️</Text>
-              {activeTrip ? <View style={styles.convoyDot} /> : null}
-            </View>
-            <Text style={[styles.dockLabel, activeTrip && { color: colors.orange }]}>
-              {activeTrip ? 'Đang đoàn' : 'Lập đoàn'}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            style={styles.shutterBtn}
-            onPress={() => {
-              if (!isSupabaseConfigured || !session?.user?.id) {
-                triggerToast('Đăng nhập Supabase để chụp & ghim Geo-Photo');
-                return;
-              }
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-              setCameraOpen(true);
-            }}
-          >
-            <View style={styles.shutterInner} />
-          </Pressable>
-
-          <Pressable
-            style={styles.dockBtn}
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              setRecapOpen(true);
-            }}
-          >
-            <Text style={styles.dockIcon}>🗺️</Text>
-            <Text style={styles.dockLabel}>Recap</Text>
-          </Pressable>
-
-          <Pressable
-            style={styles.dockBtn}
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              setMoreOpen(true);
-            }}
-          >
-            <Text style={styles.dockIcon}>☰</Text>
-            <Text style={styles.dockLabel}>Xem thêm</Text>
-          </Pressable>
-        </View>
+        <TelemetryDock
+          speedKmh={telemetry?.speedKmh ?? 0}
+          isHighSpeed={telemetry?.isHighSpeed ?? false}
+          privacyMode={privacyMode}
+          privacyIcon={privacyMeta.icon}
+          privacyTitle={privacyMeta.title}
+          realtimeConnected={realtimeConnected}
+          bgTrackingEnabled={bgTrackingEnabled}
+          offlineBufferedCount={offlineBufferedCount}
+          lastSyncedAt={lastSyncedAt}
+          batteryLevel={batteryLevel}
+          isCharging={isCharging}
+          incomingRequestCount={incomingRequests.length}
+          hasActiveTrip={Boolean(activeTrip)}
+          onPressFriends={() => {
+            if (!isSupabaseConfigured) {
+              triggerToast('Điền mobile/.env Supabase để mở Vòng tròn bạn bè');
+              return;
+            }
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+            setFriendsOpen(true);
+          }}
+          onPressTrip={() => {
+            if (!isSupabaseConfigured || !session?.user?.id) {
+              triggerToast('Đăng nhập Supabase để tạo/vào phòng lập đoàn');
+              return;
+            }
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+            setTripOpen(true);
+          }}
+          onPressShutter={() => {
+            if (!isSupabaseConfigured || !session?.user?.id) {
+              triggerToast('Đăng nhập Supabase để chụp & ghim Geo-Photo');
+              return;
+            }
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+            setCameraOpen(true);
+          }}
+          onPressRecap={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+            setRecapOpen(true);
+          }}
+          onPressMore={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+            setMoreOpen(true);
+          }}
+        />
       </SafeAreaView>
 
-      {/* Modals */}
+      {/* Feature Modals */}
       <FriendsFeedModal
         visible={friendsOpen}
         onClose={() => setFriendsOpen(false)}
         onChanged={onRefreshCircle}
         onOpenCamera={() => setCameraOpen(true)}
-        onLocateFriend={handleLocateFriend}
+        onLocateFriend={(friendId) => {
+          const found = peers.find((p) => p.user_id === friendId);
+          if (!found) return;
+          mapRef.current?.flyTo(found.lng, found.lat, 15.5);
+          setSelectedPeer(found);
+        }}
         onLocatePhoto={(p) => mapRef.current?.flyTo(p.lng, p.lat, 16)}
         onReactNotify={(p, emoji) => {
           showToast(`Đã thả ${emoji} lên ảnh của ${p.sender_name}`);
-          if (p.sender_id !== session?.user?.id) {
-            onSendLiveEmoji(p.sender_id, emoji);
-          }
+          if (p.sender_id !== session?.user?.id) onSendLiveEmoji(p.sender_id, emoji);
         }}
         onSendVoice={(toUserId, displayName, audioUrl, durationSec) => {
           onSendWalkieVoice({ toUserId, audioUrl, durationSec });
@@ -1000,7 +656,7 @@ function LagoHomeScreen({
           showToast(`🎙️ Đã gửi bộ đàm (${durationSec}s) tới ${p.display_name}`);
           setSelectedPeer(null);
         }}
-        onVoiceError={(msg) => showToast(msg)}
+        onVoiceError={showToast}
       />
 
       <TripRoomModal
@@ -1021,17 +677,11 @@ function LagoHomeScreen({
           setRouteSearchOpen(true);
         }}
         onRouteToDestination={() => {
-          if (activeTrip?.room.destination) {
-            handleStartRoute(activeTrip.room.destination);
-          }
+          if (activeTrip?.room.destination) handleStartRoute(activeTrip.room.destination);
         }}
         onSendConvoyVoice={(audioUrl, durationSec) => {
           if (activeTrip) {
-            onSendWalkieVoice({
-              tripRoomId: activeTrip.room.id,
-              audioUrl,
-              durationSec,
-            });
+            onSendWalkieVoice({ tripRoomId: activeTrip.room.id, audioUrl, durationSec });
           }
         }}
         onToast={showToast}
@@ -1096,9 +746,7 @@ function LagoHomeScreen({
         onReactionsUpdated={updateGeoPhotoReactions}
         onReactNotify={(p, emoji) => {
           showToast(`Đã thả ${emoji} lên ảnh của ${p.sender_name}`);
-          if (p.sender_id !== session?.user?.id) {
-            onSendLiveEmoji(p.sender_id, emoji);
-          }
+          if (p.sender_id !== session?.user?.id) onSendLiveEmoji(p.sender_id, emoji);
         }}
       />
     </View>
@@ -1129,12 +777,8 @@ function LagoRoot() {
         </View>
       );
     }
-    if (!session) {
-      return <AuthScreen />;
-    }
-    if (!profile) {
-      return <ProfileSetupScreen />;
-    }
+    if (!session) return <AuthScreen />;
+    if (!profile) return <ProfileSetupScreen />;
   }
 
   return (
@@ -1176,508 +820,5 @@ const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     paddingHorizontal: 14,
-  },
-  topHud: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingTop: 8,
-  },
-  topRightRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  modePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(11, 15, 25, 0.88)',
-    borderColor: colors.borderStrong,
-    borderWidth: 1,
-    paddingHorizontal: 13,
-    paddingVertical: 8,
-    borderRadius: radius.pill,
-  },
-  statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  modePillText: {
-    color: colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  iconPill: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(11, 15, 25, 0.88)',
-    borderColor: colors.borderStrong,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconPillText: {
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  privacyShortcutIcon: {
-    fontSize: 14,
-  },
-  signOutPill: {
-    backgroundColor: 'rgba(40, 12, 22, 0.88)',
-    borderColor: 'rgba(255, 46, 84, 0.45)',
-    borderWidth: 1,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: radius.pill,
-  },
-  signOutText: {
-    color: '#FF7A92',
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  toastBanner: {
-    alignSelf: 'center',
-    marginTop: 10,
-    backgroundColor: 'rgba(10, 16, 28, 0.92)',
-    borderColor: 'rgba(34, 211, 238, 0.5)',
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: radius.pill,
-  },
-  toastText: {
-    color: colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  emojiBanner: {
-    alignSelf: 'center',
-    marginTop: 10,
-    backgroundColor: 'rgba(244, 114, 182, 0.22)',
-    borderColor: '#F472B6',
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: radius.pill,
-  },
-  emojiBannerText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  convoyBanner: {
-    marginTop: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: 'rgba(20, 22, 34, 0.92)',
-    borderColor: 'rgba(255, 107, 44, 0.55)',
-    borderWidth: 1,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-  },
-  routeBanner: {
-    marginTop: 10,
-    gap: 8,
-    backgroundColor: 'rgba(6, 32, 26, 0.95)',
-    borderColor: colors.emerald,
-    borderWidth: 1,
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  myMapPillBanner: {
-    marginTop: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    backgroundColor: 'rgba(34, 24, 6, 0.92)',
-    borderColor: 'rgba(251, 191, 36, 0.6)',
-    borderWidth: 1,
-    borderRadius: radius.pill,
-    paddingHorizontal: 13,
-    paddingVertical: 7,
-  },
-  myMapPillText: {
-    flex: 1,
-    color: '#FDE68A',
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  myMapPillAction: {
-    color: '#FBBF24',
-    fontSize: 11.5,
-    fontWeight: '800',
-  },
-  routeBannerCar: {
-    backgroundColor: 'rgba(8, 28, 44, 0.95)',
-    borderColor: '#38BDF8',
-  },
-  routeTopRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  routeBannerTitle: {
-    color: '#34D399',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  routeBannerSub: {
-    color: colors.textPrimary,
-    fontSize: 11.5,
-  },
-  routeControlsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  routeModeToggle: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(0,0,0,0.35)',
-    borderRadius: radius.pill,
-    padding: 2,
-    gap: 2,
-  },
-  routeModePill: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: radius.pill,
-  },
-  routeModePillMoto: {
-    backgroundColor: 'rgba(16, 185, 129, 0.32)',
-  },
-  routeModePillCar: {
-    backgroundColor: 'rgba(56, 189, 248, 0.32)',
-  },
-  routeModeText: {
-    color: colors.textPrimary,
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  routeAltPill: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderColor: 'rgba(255,255,255,0.14)',
-    borderWidth: 1,
-    borderRadius: radius.pill,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  routeAltPillActive: {
-    backgroundColor: 'rgba(255,255,255,0.22)',
-    borderColor: '#FFFFFF',
-  },
-  routeAltText: {
-    color: colors.textSecondary,
-    fontSize: 10.5,
-    fontWeight: '700',
-  },
-  routeAltTextActive: {
-    color: colors.textPrimary,
-  },
-  routeClearBtn: {
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  routeClearText: {
-    color: colors.textPrimary,
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  sosBanner: {
-    marginTop: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(72, 10, 24, 0.96)',
-    borderColor: colors.red,
-    borderWidth: 1.5,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-  },
-  sosText: {
-    flex: 1,
-    color: '#FFE4E6',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  sosRouteBtn: {
-    backgroundColor: colors.emerald,
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  sosRouteText: {
-    color: colors.bgApp,
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  sosChip: {
-    backgroundColor: 'rgba(255, 46, 84, 0.2)',
-    borderColor: colors.red,
-  },
-  sosChipActive: {
-    backgroundColor: colors.red,
-    borderColor: '#FFFFFF',
-  },
-  convoyBadge: {
-    backgroundColor: colors.orange,
-    borderRadius: 7,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-  },
-  convoyBadgeText: {
-    color: colors.bgApp,
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  convoyTitle: {
-    color: colors.textPrimary,
-    fontSize: 12.5,
-    fontWeight: '800',
-  },
-  convoyMeta: {
-    color: colors.textSecondary,
-    fontSize: 11,
-  },
-  convoyChevron: {
-    color: colors.orange,
-    fontSize: 22,
-    fontWeight: '700',
-  },
-  alertBanner: {
-    marginTop: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-    backgroundColor: 'rgba(54, 12, 22, 0.94)',
-    borderColor: colors.red,
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  alertText: {
-    flex: 1,
-    color: '#FFD1DC',
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  alertClose: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    paddingHorizontal: 4,
-  },
-  walkieBanner: {
-    marginTop: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(8, 34, 48, 0.94)',
-    borderColor: colors.cyan,
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-  },
-  walkiePlayArea: {
-    flex: 1,
-  },
-  walkieBannerText: {
-    color: '#CFFAFE',
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  waypointsStrip: {
-    marginBottom: 8,
-  },
-  wpChip: {
-    backgroundColor: 'rgba(14, 19, 32, 0.92)',
-    borderColor: 'rgba(255, 107, 44, 0.45)',
-    borderWidth: 1,
-    borderRadius: radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-  },
-  wpChipText: {
-    color: colors.textPrimary,
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  convoyDot: {
-    position: 'absolute',
-    top: -1,
-    right: -4,
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: colors.orange,
-  },
-  photoStripWrap: {
-    marginBottom: 10,
-  },
-  photoStripContent: {
-    gap: 12,
-    paddingHorizontal: 4,
-    paddingTop: 4,
-  },
-  photoStripSlot: {
-    width: 60,
-    height: 60,
-  },
-  photoStripBackCard: {
-    position: 'absolute',
-    width: 56,
-    height: 56,
-    borderRadius: 15,
-    backgroundColor: '#1E293B',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.6)',
-    transform: [{ rotate: '8deg' }, { translateX: 4 }, { translateY: -3 }],
-  },
-  photoStripItem: {
-    width: 58,
-    height: 58,
-    borderRadius: 15,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    overflow: 'hidden',
-    backgroundColor: colors.bgSurface,
-  },
-  photoStripImg: {
-    width: '100%',
-    height: '100%',
-  },
-  photoStripBadge: {
-    position: 'absolute',
-    right: 3,
-    bottom: 3,
-    backgroundColor: 'rgba(6, 9, 16, 0.85)',
-    borderRadius: 8,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-  },
-  photoStripBadgeText: {
-    color: colors.cyan,
-    fontSize: 9,
-    fontWeight: '800',
-  },
-  selfTelemetryBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: 'rgba(10, 14, 24, 0.9)',
-    borderColor: colors.borderStrong,
-    borderWidth: 1,
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 12,
-  },
-  speedBox: {
-    minWidth: 84,
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'center',
-    gap: 3,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 12,
-    backgroundColor: 'rgba(34, 211, 238, 0.14)',
-    borderColor: 'rgba(34, 211, 238, 0.35)',
-    borderWidth: 1,
-  },
-  speedBoxHigh: {
-    backgroundColor: 'rgba(255, 46, 84, 0.24)',
-    borderColor: colors.red,
-  },
-  speedNumber: {
-    color: colors.cyan,
-    fontSize: 24,
-    fontWeight: '800',
-  },
-  speedNumberHigh: {
-    color: colors.red,
-  },
-  speedUnit: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  selfMeta: {
-    flex: 1,
-    gap: 2,
-  },
-  selfPrimaryText: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  selfSecondaryText: {
-    color: colors.textSecondary,
-    fontSize: 11.5,
-  },
-  thumbDock: {
-    height: 74,
-    backgroundColor: colors.bgDock,
-    borderColor: colors.borderStrong,
-    borderWidth: 1,
-    borderRadius: 26,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingHorizontal: 6,
-    marginBottom: 8,
-  },
-  dockBtn: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 3,
-    minWidth: 54,
-  },
-  dockIcon: {
-    fontSize: 19,
-  },
-  badgeDot: {
-    position: 'absolute',
-    top: -1,
-    right: -4,
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: colors.red,
-  },
-  dockLabel: {
-    color: colors.textSecondary,
-    fontSize: 10.5,
-    fontWeight: '600',
-  },
-  shutterBtn: {
-    width: 62,
-    height: 62,
-    borderRadius: 31,
-    borderWidth: 3,
-    borderColor: '#FFFFFF',
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    transform: [{ translateY: -10 }],
-  },
-  shutterInner: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: '#FFFFFF',
   },
 });
