@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lago — Interactive UI/UX Prototype (M0.5)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="workspace-shell">
+    <!-- Left Info & Simulator Controls -->
+    <aside class="side-panel left-panel">
+      <div class="brand-header">
+        <div class="brand-logo">
+          <span class="logo-dot"></span>
+          <span>LAGO</span>
+        </div>
+        <span class="badge-pill">M0.5 Prototype</span>
+      </div>
+      <p class="brand-tagline">
+        Live Social Map · Telemetry · Geo-Photo Widget
+      </p>
+
+      <div class="control-card">
+        <div class="card-title">Mô phỏng chuyển động của bạn</div>
+        <div class="slider-row">
+          <label for="speedSlider">Tốc độ xe</label>
+          <span class="mono-value" id="simSpeedLabel">38 km/h</span>
+        </div>
+        <input type="range" id="speedSlider" min="0" max="95" value="38" />
+        <div class="speed-presets">
+          <button class="chip-btn" data-speed="0">Đứng yên (0)</button>
+          <button class="chip-btn active" data-speed="38">Phố (38)</button>
+          <button class="chip-btn danger" data-speed="74">Cao tốc (74)</button>
+        </div>
+        <div class="hint-text">
+          Kéo trên <strong>60 km/h</strong> để thấy viền avatar đổi sang cam/đỏ cảnh báo tốc độ cao. Kéo về <strong>0 km/h</strong> để thấy trạng thái đứng yên.
+        </div>
+      </div>
+
+      <div class="control-card">
+        <div class="card-title">Kịch bản kiểm thử nhanh</div>
+        <div class="scenario-buttons">
+          <button class="scenario-btn" id="btnToggleSignalLoss">
+            <span>📡</span> Giả lập Tuấn Kiệt mất sóng 4G
+          </button>
+          <button class="scenario-btn" id="btnSimulateFriendPhoto">
+            <span>📸</span> Minh Anh gửi 1 ảnh Geo-Photo
+          </button>
+          <button class="scenario-btn" id="btnSimulateSeparation">
+            <span>⚠️</span> Kích hoạt cảnh báo tách đoàn (&gt; 2km)
+          </button>
+          <button class="scenario-btn" id="btnOpenRecapDemo">
+            <span>🏁</span> Xem thử Thẻ Trip Recap 9:16
+          </button>
+        </div>
+      </div>
+
+      <div class="control-card checklist-mini">
+        <div class="card-title">Thử các thao tác trên điện thoại</div>
+        <ul>
+          <li><strong>Chạm vào avatar bạn bè</strong> trên bản đồ để xem khoảng cách, thả emoji &amp; giữ Walkie-Talkie.</li>
+          <li><strong>Bấm nút Camera giữa</strong> ở 1/3 dưới màn hình để chụp ảnh gắn tốc độ và xem ảnh bắn ngay sang <strong>Widget bên phải</strong>.</li>
+          <li><strong>Bấm Ghost Mode</strong> để thử <code>Live / Blurred / Frozen / Sleep</code>.</li>
+          <li><strong>Bấm Trip Room</strong> để lập đoàn mã PIN/QR và thả cảnh báo đường xấu/trạm xăng.</li>
+        </ul>
+      </div>
+    </aside>
+
+    <!-- Center: Interactive Phone Frame (Lago App) -->
+    <main class="phone-stage">
+      <div class="phone-frame">
+        <!-- Android Status Bar -->
+        <div class="status-bar">
+          <span class="status-time" id="statusTime">17:42</span>
+          <div class="camera-punch"></div>
+          <div class="status-icons">
+            <span>5G</span>
+            <span id="statusBatteryText">84%</span>
+            <span class="battery-icon"><span class="battery-fill" style="width: 84%"></span></span>
+          </div>
+        </div>
+
+        <!-- Live Map Canvas Layer (100% Fullscreen Dark Map) -->
+        <div class="map-viewport" id="mapViewport">
+          <canvas id="mapCanvas"></canvas>
+
+          <!-- Top Overlay HUD -->
+          <div class="top-hud">
+            <div class="top-pill mode-pill" id="topContextPill">
+              <span class="pulse-dot live" id="topStatusDot"></span>
+              <span id="topContextLabel">Daily Circle · 4 online</span>
+            </div>
+
+            <div class="top-actions">
+              <button class="icon-pill" id="btnRecenter" title="Về vị trí của tôi">⌖</button>
+              <button class="icon-pill" id="btnPrivacyQuick" title="Chế độ riêng tư">
+                <span id="privacyQuickIcon">👁️</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Convoy Active Banner (hidden by default) -->
+          <div class="convoy-banner hidden" id="convoyBanner">
+            <div class="convoy-banner-left">
+              <span class="convoy-live-badge">CONVOY</span>
+              <div>
+                <div class="convoy-title" id="convoyBannerTitle">Tour Cần Giờ · 4 xe</div>
+                <div class="convoy-meta">PIN: <strong class="mono">LG842K</strong> · Đội hình ổn định</div>
+              </div>
+            </div>
+            <button class="convoy-end-btn" id="btnEndConvoyTop">Kết thúc</button>
+          </div>
+
+          <!-- Convoy Separation / Stop Alert Toast -->
+          <div class="alert-toast hidden" id="convoyAlertToast">
+            <span class="alert-icon">⚠️</span>
+            <div class="alert-body">
+              <strong id="alertTitle">Cảnh báo tách đoàn</strong>
+              <span id="alertSubtitle">Hải Đăng đang tụt lại phía sau 2.3 km (0 km/h · dừng 6 phút)</span>
+            </div>
+            <button class="alert-close" id="btnCloseAlert">✕</button>
+          </div>
+
+          <!-- Floating Emoji Reaction Layer -->
+          <div class="floating-reactions" id="floatingReactions"></div>
+
+          <!-- Quick Waypoints Strip (visible in Trip Mode) -->
+          <div class="waypoints-strip hidden" id="waypointsStrip">
+            <button class="wp-btn" data-wp="fuel">⛽ Trạm xăng</button>
+            <button class="wp-btn" data-wp="rest">☕ Quán nghỉ</button>
+            <button class="wp-btn" data-wp="hazard">⚠️ Đường xấu</button>
+            <button class="wp-btn" data-wp="traffic">🚦 Kẹt xe</button>
+          </div>
+
+          <!-- Self Telemetry Pill (Bottom-left above thumb bar) -->
+          <div class="self-telemetry-bar">
+            <div class="speed-readout" id="selfSpeedBox">
+              <span class="speed-number mono" id="selfSpeedNumber">38</span>
+              <span class="speed-unit">km/h</span>
+            </div>
+            <div class="self-meta">
+              <div class="self-road" id="selfRoadName">Cầu Thủ Thiêm · Quận 1</div>
+              <div class="self-privacy-tag" id="selfPrivacyTag">🟢 Live · Đang chạy xe</div>
+            </div>
+          </div>
+
+          <!-- THUMB-ZONE UI (Bottom 1/3 controls) -->
+          <nav class="thumb-zone-dock">
+            <button class="dock-btn" id="btnFriendsList">
+              <span class="dock-icon">👥</span>
+              <span class="dock-label">Bạn bè</span>
+            </button>
+
+            <button class="dock-btn" id="btnTripRoom">
+              <span class="dock-icon">🏍️</span>
+              <span class="dock-label" id="tripDockLabel">Lập đoàn</span>
+            </button>
+
+            <!-- Center Zero-Friction Geo-Photo Button -->
+            <button class="shutter-main-btn" id="btnOpenCamera" title="Chụp Geo-Photo 1 chạm">
+              <span class="shutter-inner"></span>
+            </button>
+
+            <button class="dock-btn" id="btnGhostMode">
+              <span class="dock-icon">👻</span>
+              <span class="dock-label">Riêng tư</span>
+            </button>
+
+            <button class="dock-btn" id="btnRecapList">
+              <span class="dock-icon">🗺️</span>
+              <span class="dock-label">Recap</span>
+            </button>
+          </nav>
+
+          <!-- Overlay: Friend Detail Bottom Sheet -->
+          <div class="bottom-sheet hidden" id="friendSheet">
+            <div class="sheet-handle"></div>
+            <div class="friend-sheet-header">
+              <div class="friend-avatar-lg" id="fsAvatar">MA</div>
+              <div class="friend-sheet-info">
+                <div class="friend-name-row">
+                  <strong id="fsName">Minh Anh</strong>
+                  <span class="status-tag" id="fsStatusTag">Đang di chuyển</span>
+                </div>
+                <div class="friend-sub" id="fsSub">Cách bạn 1.8 km · ~4 phút chạy xe · 🔋 78%</div>
+              </div>
+              <button class="sheet-close" data-close="friendSheet">✕</button>
+            </div>
+
+            <div class="friend-metrics-grid">
+              <div class="metric-box">
+                <span class="metric-label">Tốc độ</span>
+                <span class="metric-val mono" id="fsSpeed">44 km/h</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">Khoảng cách</span>
+                <span class="metric-val mono" id="fsDistance">1.8 km</span>
+              </div>
+              <div class="metric-box">
+                <span class="metric-label">Cập nhật</span>
+                <span class="metric-val" id="fsUpdated">Vừa xong</span>
+              </div>
+            </div>
+
+            <div class="quick-interact-row">
+              <div class="emoji-strip">
+                <button class="emoji-btn" data-emoji="🔥">🔥</button>
+                <button class="emoji-btn" data-emoji="❤️">❤️</button>
+                <button class="emoji-btn" data-emoji="⚠️">⚠️</button>
+                <button class="emoji-btn" data-emoji="👀">👀</button>
+              </div>
+              <button class="walkie-btn" id="btnWalkieTalkie">
+                <span>🎙️</span>
+                <span id="walkieText">Giữ nói 5s</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Overlay: Friends Circle Sheet -->
+          <div class="bottom-sheet hidden" id="friendsListSheet">
+            <div class="sheet-handle"></div>
+            <div class="sheet-header-simple">
+              <h3>Vòng tròn thân thiết (Daily Circle)</h3>
+              <button class="sheet-close" data-close="friendsListSheet">✕</button>
+            </div>
+            <div class="friends-list-container" id="friendsListContainer"></div>
+          </div>
+
+          <!-- Overlay: Ghost Mode / Privacy Sheet -->
+          <div class="bottom-sheet hidden" id="privacySheet">
+            <div class="sheet-handle"></div>
+            <div class="sheet-header-simple">
+              <h3>Quyền riêng tư (Ghost Mode)</h3>
+              <button class="sheet-close" data-close="privacySheet">✕</button>
+            </div>
+            <p class="sheet-desc">Xử lý làm mờ/đóng băng trực tiếp trên Server trước khi gửi cho bạn bè.</p>
+            <div class="privacy-options">
+              <button class="privacy-card active" data-privacy="live">
+                <div class="p-icon">🟢</div>
+                <div class="p-text">
+                  <strong>Chính xác (Live)</strong>
+                  <span>Hiện đúng tọa độ, tốc độ km/h &amp; vệt đường đi.</span>
+                </div>
+              </button>
+              <button class="privacy-card" data-privacy="blurred">
+                <div class="p-icon">🟣</div>
+                <div class="p-text">
+                  <strong>Làm mờ (Blurred ~750m)</strong>
+                  <span>Chỉ hiện vòng tròn khu vực tương đối, ẩn tốc độ &amp; vệt đường.</span>
+                </div>
+              </button>
+              <button class="privacy-card" data-privacy="frozen">
+                <div class="p-icon">🧊</div>
+                <div class="p-text">
+                  <strong>Đóng băng (Frozen)</strong>
+                  <span>Giữ avatar tại vị trí cuối trước khi ẩn, không cập nhật thêm.</span>
+                </div>
+              </button>
+              <button class="privacy-card" data-privacy="sleeping">
+                <div class="p-icon">💤</div>
+                <div class="p-text">
+                  <strong>Chế độ ngủ (Sleep Mode)</strong>
+                  <span>Ngắt hoàn toàn ping GPS khi cắm sạc qua đêm để tiết kiệm pin.</span>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Overlay: Trip / Convoy Mode Sheet -->
+          <div class="bottom-sheet hidden" id="tripSheet">
+            <div class="sheet-handle"></div>
+            <div class="sheet-header-simple">
+              <h3>Chế độ Chuyến đi / Lập đoàn</h3>
+              <button class="sheet-close" data-close="tripSheet">✕</button>
+            </div>
+            <p class="sheet-desc">Theo dõi đội hình thời gian thực mà không cần kết bạn vĩnh viễn. Tự giải tán sau chuyến đi.</p>
+
+            <div class="trip-qr-box">
+              <div class="qr-mock" aria-label="QR Code">
+                <div class="qr-grid" id="qrGrid"></div>
+              </div>
+              <div class="trip-pin-info">
+                <span class="pin-label">MÃ PHÒNG 6 KÝ TỰ</span>
+                <div class="pin-code mono">LG842K</div>
+                <span class="pin-note">Cảnh báo tách đoàn: &gt; 2.0 km · Tự đóng sau 24h</span>
+              </div>
+            </div>
+
+            <div class="trip-actions-row">
+              <button class="primary-btn" id="btnStartConvoy">Bắt đầu chạy đoàn ngay</button>
+            </div>
+          </div>
+
+          <!-- Overlay: Geo-Photo Viewer Modal -->
+          <div class="photo-modal hidden" id="photoModal">
+            <div class="photo-modal-card">
+              <div class="photo-modal-top">
+                <div class="pm-sender">
+                  <span class="pm-avatar" id="pmAvatar">B</span>
+                  <div>
+                    <strong id="pmSenderName">Bạn</strong>
+                    <span id="pmMeta">Vừa xong · Cách 0.0 km</span>
+                  </div>
+                </div>
+                <button class="sheet-close" data-close="photoModal">✕</button>
+              </div>
+              <div class="photo-stage">
+                <img id="pmImage" alt="Geo-Photo" />
+                <div class="telemetry-watermark" id="pmWatermark">38 km/h · Cầu Thủ Thiêm · 17:42</div>
+              </div>
+              <div class="photo-modal-reactions">
+                <button class="emoji-btn" data-emoji="🔥">🔥</button>
+                <button class="emoji-btn" data-emoji="❤️">❤️</button>
+                <button class="emoji-btn" data-emoji="⚠️">⚠️</button>
+                <button class="emoji-btn" data-emoji="👀">👀</button>
+                <span class="reaction-counter" id="pmReactionCount">🔥 2 · ❤️ 1</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Overlay: Zero-Friction Camera View -->
+          <div class="camera-overlay hidden" id="cameraOverlay">
+            <div class="camera-top-bar">
+              <button class="cam-pill-btn" id="btnCloseCamera">✕ Đóng</button>
+              <button class="cam-pill-btn active" id="btnToggleWatermark">🏷️ Telemetry: BẬT</button>
+            </div>
+
+            <div class="safety-pill hidden" id="cameraSafetyPill">
+              ⚠️ Đang di chuyển (<span id="camSafetySpeed">38</span> km/h) — Chỉ chụp khi là hành khách
+            </div>
+
+            <div class="camera-viewfinder">
+              <canvas id="cameraPreviewCanvas"></canvas>
+              <div class="telemetry-watermark live-wm" id="cameraWatermarkPreview">
+                38 km/h · Cầu Thủ Thiêm · 17:42
+              </div>
+              <div class="scene-switcher">
+                <button class="scene-chip active" data-scene="sunset">🌇 Hoàng hôn cầu Thủ Thiêm</button>
+                <button class="scene-chip" data-scene="night">🌃 Phố đêm Quận 1</button>
+                <button class="scene-chip" data-scene="pass">⛰️ Cung đường đèo</button>
+              </div>
+            </div>
+
+            <div class="camera-bottom-bar">
+              <span class="cam-hint">Gửi thẳng lên Map (24h) + Home Screen Widget</span>
+              <button class="cam-capture-btn" id="btnCapturePhoto" title="Bấm chụp ngay">
+                <span></span>
+              </button>
+              <span class="cam-no-gallery">🔒 Chỉ chụp trực tiếp · Không tải ảnh thư viện</span>
+            </div>
+          </div>
+
+          <!-- Overlay: Trip Recap 9:16 Infographic Modal -->
+          <div class="recap-modal hidden" id="recapModal">
+            <div class="recap-card-916">
+              <div class="recap-top">
+                <div class="brand-logo small"><span class="logo-dot"></span><span>LAGO RECAP</span></div>
+                <button class="sheet-close" data-close="recapModal">✕</button>
+              </div>
+              <div class="recap-title">Chuyến đi chiều Quận 1 → Thủ Thiêm</div>
+              <div class="recap-date">Hôm nay · 16:50 – 17:42</div>
+
+              <div class="recap-map-preview">
+                <canvas id="recapRouteCanvas" width="300" height="190"></canvas>
+              </div>
+
+              <div class="recap-stats-row">
+                <div class="r-stat">
+                  <span class="r-val mono">18.4<small>km</small></span>
+                  <span class="r-lbl">Quãng đường</span>
+                </div>
+                <div class="r-stat">
+                  <span class="r-val mono accent">68<small>km/h</small></span>
+                  <span class="r-lbl">Max Speed</span>
+                </div>
+                <div class="r-stat">
+                  <span class="r-val mono">34<small>km/h</small></span>
+                  <span class="r-lbl">Trung bình</span>
+                </div>
+              </div>
+
+              <div class="recap-photos-strip" id="recapPhotosStrip"></div>
+
+              <button class="primary-btn share-btn" id="btnExportRecap">
+                ↗ Xuất ảnh 9:16 lên TikTok / IG Story
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Panel: Live Friend's Android Home Screen Widget Preview -->
+    <aside class="side-panel right-panel">
+      <div class="card-title" style="margin-bottom: 10px;">
+        Màn hình chính của bạn bè (Android Widget)
+      </div>
+      <p class="widget-explainer">
+        Mỗi khi bạn bấm chụp trong Lago, ảnh sẽ lập tức bắn ra <strong>Home Screen Widget</strong> của Minh Anh kèm tốc độ &amp; khoảng cách thực tế:
+      </p>
+
+      <!-- Simulated Android Home Screen -->
+      <div class="android-homescreen">
+        <div class="hs-wallpaper-glow"></div>
+        <div class="hs-topbar">
+          <span>17:42</span>
+          <span>5G · 78%</span>
+        </div>
+
+        <!-- Push Toast on Friend's Phone -->
+        <div class="hs-push-toast hidden" id="widgetPushToast">
+          <span class="push-dot"></span>
+          <span id="widgetPushText">Lago · Bạn vừa gửi ảnh mới (1.8 km)</span>
+        </div>
+
+        <div class="hs-clock">17:42</div>
+        <div class="hs-date">Thứ Sáu, 11 Tháng 12</div>
+
+        <!-- LAGO HOME SCREEN WIDGET (2x2 / 4x2 style) -->
+        <div class="lago-widget" id="lagoHomeWidget" title="Chạm để xem ảnh trong app">
+          <img id="widgetPhotoImg" alt="Lago Widget Photo" />
+          <div class="widget-gradient-top"></div>
+          <div class="widget-gradient-bottom"></div>
+
+          <div class="widget-top-row">
+            <div class="widget-sender-pill">
+              <span class="w-avatar" id="widgetSenderAvatar">B</span>
+              <span id="widgetSenderName">Bạn</span>
+            </div>
+            <span class="widget-dist-pill mono" id="widgetDistance">1.8 km</span>
+          </div>
+
+          <div class="widget-bottom-row">
+            <div class="widget-telemetry" id="widgetTelemetry">38 km/h · Cầu Thủ Thiêm</div>
+            <div class="widget-time" id="widgetTime">Vừa xong</div>
+          </div>
+        </div>
+
+        <!-- Dummy Android App Icons underneath -->
+        <div class="hs-app-grid">
+          <div class="hs-app"><span class="app-sq" style="background:#1e293b">💬</span><small>Zalo</small></div>
+          <div class="hs-app"><span class="app-sq" style="background:#0f172a;border:1px solid #38bdf8">⚡</span><small>Lago</small></div>
+          <div class="hs-app"><span class="app-sq" style="background:#14532d">🎵</span><small>Spotify</small></div>
+          <div class="hs-app"><span class="app-sq" style="background:#3f1d2e">📷</span><small>IG</small></div>
+        </div>
+      </div>
+
+      <!-- Event Log / Telemetry Console -->
+      <div class="control-card event-log-card">
+        <div class="card-title">Nhật ký Realtime &amp; Privacy (Server View)</div>
+        <div class="event-log" id="eventLog"></div>
+      </div>
+    </aside>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

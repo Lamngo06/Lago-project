@@ -1,0 +1,85 @@
+{
+  "expo": {
+    "name": "Lago",
+    "slug": "lago",
+    "scheme": "lago",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#06080D",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.lago.app"
+    },
+    "android": {
+      "package": "com.lago.app",
+      "backgroundColor": "#06080D",
+      "adaptiveIcon": {
+        "backgroundColor": "#06080D",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION",
+        "CAMERA",
+        "RECORD_AUDIO"
+      ],
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Lago cần quyền vị trí để chia sẻ tọa độ và tốc độ theo thời gian thực với vòng tròn bạn thân của bạn.",
+          "locationWhenInUsePermission": "Lago cần quyền vị trí để hiển thị bạn trên bản đồ thời gian thực và gắn địa điểm vào ảnh Geo-Photo."
+        }
+      ],
+      "@maplibre/maplibre-react-native",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Lago cần quyền Camera để chụp ảnh Geo-Photo tức thời gắn lên bản đồ và Home Screen Widget của bạn bè."
+        }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "LagoPhotoWidget",
+              "label": "Lago Geo-Photo (2x2)",
+              "description": "Ảnh tức thời vuông 2x2 kèm tốc độ và khoảng cách từ vòng tròn bạn thân",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Lago cần quyền Micro để gửi tin nhắn thoại bộ đàm nhanh (Walkie-Talkie 5-10 giây) cho bạn bè và đồng đội đi đoàn."
+        }
+      ],
+      "expo-sharing"
+    ],
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "fee4aa4f-f50a-4b0e-9eaa-3330d2d08bbf"
+      }
+    }
+  }
+}

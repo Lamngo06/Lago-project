@@ -1,0 +1,18 @@
+{
+  "name": "Lago · Live Social Map",
+  "short_name": "Lago",
+  "description": "Bản đồ thời gian thực, tốc độ, Geo-Photo & Lập đoàn kết nối bạn thân",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#06080D",
+  "theme_color": "#06080D",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
