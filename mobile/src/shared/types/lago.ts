@@ -148,6 +148,7 @@ export interface CustomMyMapData {
   pins: MyMapPin[];
   center: { lat: number; lng: number } | null;
   synced_at: string;
+  osm_snapped?: boolean;
 }
 
 export interface TripRoom {

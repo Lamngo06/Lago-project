@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { CustomMyMapData, MyMapLine, MyMapPin } from '../../../shared/types/lago';
+import { decodePolyline6 } from './routeService';
 
 const SOLO_MYMAP_KEY = '@lago:solo_mymap_v1';
-const MAX_POINTS_PER_LINE = 400;
+const MAX_POINTS_PER_LINE = 1200;
 const MAX_LINES = 25;
 const MAX_PINS = 80;
 
@@ -45,14 +46,134 @@ function parseKmlCoordinates(coordText: string): [number, number][] {
   return coords;
 }
 
-function downsampleLine(coords: [number, number][], maxPts: number): [number, number][] {
+/** Perpendicular distance squared (in degrees^2) from point p to segment a-b */
+function pointToSegmentDistSq(
+  p: [number, number],
+  a: [number, number],
+  b: [number, number]
+): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  if (dx === 0 && dy === 0) {
+    return (p[0] - a[0]) ** 2 + (p[1] - a[1]) ** 2;
+  }
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)));
+  const projX = a[0] + t * dx;
+  const projY = a[1] + t * dy;
+  return (p[0] - projX) ** 2 + (p[1] - projY) ** 2;
+}
+
+/**
+ * Ramer-Douglas-Peucker simplification preserves road corners & curves accurately
+ * instead of cutting across buildings like naive index downsampling.
+ */
+function simplifyLineRDP(coords: [number, number][], epsilonDeg: number): [number, number][] {
+  if (coords.length <= 2) return coords;
+  const epsSq = epsilonDeg * epsilonDeg;
+  const keep = new Uint8Array(coords.length);
+  keep[0] = 1;
+  keep[coords.length - 1] = 1;
+
+  const stack: Array<[number, number]> = [[0, coords.length - 1]];
+  while (stack.length > 0) {
+    const [start, end] = stack.pop()!;
+    let maxDistSq = 0;
+    let index = start;
+    for (let i = start + 1; i < end; i++) {
+      const dSq = pointToSegmentDistSq(coords[i], coords[start], coords[end]);
+      if (dSq > maxDistSq) {
+        maxDistSq = dSq;
+        index = i;
+      }
+    }
+    if (maxDistSq > epsSq && index !== start && index !== end) {
+      keep[index] = 1;
+      stack.push([start, index], [index, end]);
+    }
+  }
+
+  const result: [number, number][] = [];
+  for (let i = 0; i < coords.length; i++) {
+    if (keep[i]) result.push(coords[i]);
+  }
+  return result;
+}
+
+function preserveCurveLimit(coords: [number, number][], maxPts: number): [number, number][] {
   if (coords.length <= maxPts) return coords;
+  // Progressively apply gentle RDP tolerances (1m -> 3m -> 8m)
+  for (const eps of [0.000015, 0.00004, 0.0001, 0.00025]) {
+    const simplified = simplifyLineRDP(coords, eps);
+    if (simplified.length <= maxPts) return simplified;
+  }
+  const step = (coords.length - 1) / (maxPts - 1);
   const out: [number, number][] = [];
   for (let i = 0; i < maxPts; i++) {
-    const idx = Math.round((i * (coords.length - 1)) / (maxPts - 1));
-    out.push(coords[idx]);
+    out.push(coords[Math.round(i * step)]);
   }
   return out;
+}
+
+/**
+ * Snaps a Google My Maps polyline onto OpenStreetMap road centerlines via free Valhalla
+ * `/trace_route` (`map_snap`) so it aligns pixel-perfect onto CARTO Dark Matter's OSM roads!
+ */
+export async function snapLineToOsmRoad(
+  rawCoords: [number, number][]
+): Promise<[number, number][]> {
+  if (rawCoords.length < 2) return rawCoords;
+
+  // Sample up to 65 key curve vertices for Valhalla trace_route
+  const tracePts = preserveCurveLimit(rawCoords, 65);
+  try {
+    const res = await fetch('https://valhalla1.openstreetmap.de/trace_route', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        shape: tracePts.map(([lng, lat]) => ({ lat, lon: lng })),
+        costing: 'motorcycle',
+        shape_match: 'map_snap',
+      }),
+    });
+
+    if (!res.ok) return rawCoords;
+    const json = (await res.json()) as {
+      trip?: { legs?: Array<{ shape?: string }> };
+    };
+
+    const snapped: [number, number][] = [];
+    for (const leg of json.trip?.legs ?? []) {
+      if (leg.shape) {
+        snapped.push(...decodePolyline6(leg.shape));
+      }
+    }
+
+    if (snapped.length >= 2) {
+      return preserveCurveLimit(snapped, MAX_POINTS_PER_LINE);
+    }
+  } catch {
+    // Keep original RDP-preserved KML line if offline or off-road trail
+  }
+  return rawCoords;
+}
+
+/**
+ * Snaps all lines in a CustomMyMapData onto OpenStreetMap roads so imported Google My Maps
+ * routes align cleanly on CARTO Dark Matter tiles.
+ */
+export async function snapMyMapToOsmRoads(map: CustomMyMapData): Promise<CustomMyMapData> {
+  if (map.lines.length === 0) return { ...map, osm_snapped: true };
+  const snappedLines = await Promise.all(
+    map.lines.map(async (line) => ({
+      ...line,
+      coordinates: await snapLineToOsmRoad(line.coordinates),
+    }))
+  );
+  return {
+    ...map,
+    lines: snappedLines,
+    osm_snapped: true,
+  };
 }
 
 /**
@@ -63,7 +184,6 @@ export function extractGoogleMyMapsMid(input: string): string | null {
   const midMatch = trimmed.match(/[?&]mid=([A-Za-z0-9_-]{10,})/i);
   if (midMatch) return midMatch[1];
 
-  // Allow pasting raw My Maps mid directly (typically starts with 1 and is 25-45 chars)
   if (/^[A-Za-z0-9_-]{20,60}$/.test(trimmed) && !trimmed.includes('http')) {
     return trimmed;
   }
@@ -81,7 +201,6 @@ export function parseKmlToMyMap(kmlXml: string, sourceUrl: string): CustomMyMapD
     );
   }
 
-  // Extract document title (before first Placemark/Folder)
   const docHeader = trimmed.split(/<Folder\b|<Placemark\b/i)[0] ?? trimmed;
   const title = extractTagValue(docHeader, 'name') || 'Cung đường Google My Maps';
 
@@ -98,7 +217,6 @@ export function parseKmlToMyMap(kmlXml: string, sourceUrl: string): CustomMyMapD
     const name = extractTagValue(pm, 'name') || '';
     const desc = extractTagValue(pm, 'description') || '';
 
-    // 1. Extract all LineStrings in this Placemark
     const lineRegex = /<LineString\b[^>]*>[\s\S]*?<coordinates\b[^>]*>([\s\S]*?)<\/coordinates>[\s\S]*?<\/LineString>/gi;
     let lm: RegExpExecArray | null;
     while ((lm = lineRegex.exec(pm)) !== null) {
@@ -109,12 +227,11 @@ export function parseKmlToMyMap(kmlXml: string, sourceUrl: string): CustomMyMapD
         lines.push({
           id: `line_${lineIdx}`,
           name: name || `Chặng ${lineIdx}`,
-          coordinates: downsampleLine(coords, MAX_POINTS_PER_LINE),
+          coordinates: preserveCurveLimit(coords, MAX_POINTS_PER_LINE),
         });
       }
     }
 
-    // 2. Extract Point pins in this Placemark
     const pointRegex = /<Point\b[^>]*>[\s\S]*?<coordinates\b[^>]*>([\s\S]*?)<\/coordinates>[\s\S]*?<\/Point>/gi;
     let ptMatch: RegExpExecArray | null;
     while ((ptMatch = pointRegex.exec(pm)) !== null) {
@@ -139,7 +256,6 @@ export function parseKmlToMyMap(kmlXml: string, sourceUrl: string): CustomMyMapD
     );
   }
 
-  // Compute map center for quick camera flyTo
   const firstCoord =
     lines[0]?.coordinates[0] ?? (pins[0] ? [pins[0].lng, pins[0].lat] : null);
 
@@ -150,12 +266,12 @@ export function parseKmlToMyMap(kmlXml: string, sourceUrl: string): CustomMyMapD
     pins,
     center: firstCoord ? { lng: firstCoord[0], lat: firstCoord[1] } : null,
     synced_at: new Date().toISOString(),
+    osm_snapped: false,
   };
 }
 
 /**
- * Fetches and parses a Google My Maps sharing link (or direct KML URL) into Lago.
- * Works 100% free ($0, no Google API key required) for maps shared as "Anyone with the link".
+ * Fetches, parses, AND snaps a Google My Maps sharing link onto OSM road lanes ($0).
  */
 export async function fetchGoogleMyMap(rawLink: string): Promise<CustomMyMapData> {
   const input = rawLink.trim();
@@ -166,7 +282,6 @@ export async function fetchGoogleMyMap(rawLink: string): Promise<CustomMyMapData
   let mid = extractGoogleMyMapsMid(input);
   let kmlUrl: string | null = null;
 
-  // Handle shortened goo.gl / maps.app.goo.gl links by following redirect
   if (!mid && /^https?:\/\/(goo\.gl|maps\.app\.goo\.gl|g\.co)\//i.test(input)) {
     const probe = await fetch(input, { redirect: 'follow' });
     mid = extractGoogleMyMapsMid(probe.url || '');
@@ -195,7 +310,8 @@ export async function fetchGoogleMyMap(rawLink: string): Promise<CustomMyMapData
   }
 
   const xml = await res.text();
-  return parseKmlToMyMap(xml, input);
+  const parsed = parseKmlToMyMap(xml, input);
+  return snapMyMapToOsmRoads(parsed);
 }
 
 export async function loadSavedSoloMyMap(): Promise<CustomMyMapData | null> {

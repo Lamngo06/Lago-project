@@ -26,6 +26,7 @@ interface LagoState {
   // Device Telemetry & Background Engine (M0 / M3)
   privacyMode: PrivacyMode;
   telemetry: FilteredTelemetry | null;
+  deviceHeading: number | null;
   batteryLevel: number | null;
   isCharging: boolean;
   locationPermission: 'unknown' | 'granted' | 'denied';
@@ -50,6 +51,7 @@ interface LagoState {
   setProfileLoaded: (loaded: boolean) => void;
   setPrivacyMode: (mode: PrivacyMode) => void;
   setTelemetry: (telemetry: FilteredTelemetry) => void;
+  setDeviceHeading: (heading: number | null) => void;
   setBattery: (level: number | null, isCharging: boolean) => void;
   setLocationPermission: (status: 'unknown' | 'granted' | 'denied') => void;
   setBgTrackingEnabled: (enabled: boolean) => void;
@@ -80,6 +82,7 @@ export const useLagoStore = create<LagoState>((set) => ({
   profile: null,
   privacyMode: 'live',
   telemetry: null,
+  deviceHeading: null,
   batteryLevel: null,
   isCharging: false,
   locationPermission: 'unknown',
@@ -120,6 +123,7 @@ export const useLagoStore = create<LagoState>((set) => ({
   setProfileLoaded: (profileLoaded) => set({ profileLoaded }),
   setPrivacyMode: (privacyMode) => set({ privacyMode }),
   setTelemetry: (telemetry) => set({ telemetry }),
+  setDeviceHeading: (deviceHeading) => set({ deviceHeading }),
   setBattery: (batteryLevel, isCharging) => set({ batteryLevel, isCharging }),
   setLocationPermission: (locationPermission) => set({ locationPermission }),
   setBgTrackingEnabled: (bgTrackingEnabled) => set({ bgTrackingEnabled }),

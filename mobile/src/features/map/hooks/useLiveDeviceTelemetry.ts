@@ -11,6 +11,7 @@ import { useLagoStore } from '../../../shared/store/useLagoStore';
 export function useLiveDeviceTelemetry(): void {
   const privacyMode = useLagoStore((s) => s.privacyMode);
   const setTelemetry = useLagoStore((s) => s.setTelemetry);
+  const setDeviceHeading = useLagoStore((s) => s.setDeviceHeading);
   const setBattery = useLagoStore((s) => s.setBattery);
   const setLocationPermission = useLagoStore((s) => s.setLocationPermission);
 
@@ -110,4 +111,45 @@ export function useLiveDeviceTelemetry(): void {
       subscription?.remove();
     };
   }, [setLocationPermission, setTelemetry]);
+
+  // Real phone magnetometer / compass heading subscription (for Heading-Up Lock & direction beam)
+  useEffect(() => {
+    let headingSub: Location.LocationSubscription | null = null;
+    let cancelled = false;
+    let lastEmitMs = 0;
+    let lastDeg: number | null = null;
+
+    async function startHeading() {
+      try {
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (!perm.granted || cancelled) return;
+
+        headingSub = await Location.watchHeadingAsync((data) => {
+          const raw = data.trueHeading >= 0 ? data.trueHeading : data.magHeading;
+          if (!Number.isFinite(raw) || raw < 0) return;
+
+          const now = Date.now();
+          if (now - lastEmitMs < 140) return;
+
+          // Shortest-arc difference to suppress tiny magnetometer jitter
+          if (lastDeg != null) {
+            const diff = Math.abs(((raw - lastDeg + 540) % 360) - 180);
+            if (diff < 3) return;
+          }
+
+          lastEmitMs = now;
+          lastDeg = Math.round(raw);
+          setDeviceHeading(lastDeg);
+        });
+      } catch {
+        // Magnetometer unavailable on some emulators
+      }
+    }
+
+    startHeading();
+    return () => {
+      cancelled = true;
+      headingSub?.remove();
+    };
+  }, [setDeviceHeading]);
 }

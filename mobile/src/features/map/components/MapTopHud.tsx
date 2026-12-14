@@ -65,44 +65,63 @@ export function MapTopHud({
 
 interface MapRightFabsProps {
   hasActiveMyMap: boolean;
-  hasActiveRoute: boolean;
+  compassLocked: boolean;
+  deviceHeading: number | null;
   onRecenter: () => void;
-  onOpenNavigation: () => void;
+  onToggleCompassLock: () => void;
+  onOpenMyMaps: () => void;
 }
 
 export function MapRightFabs({
   hasActiveMyMap,
-  hasActiveRoute,
+  compassLocked,
+  deviceHeading,
   onRecenter,
-  onOpenNavigation,
+  onToggleCompassLock,
+  onOpenMyMaps,
 }: MapRightFabsProps) {
+  // Arrow points North (-90deg base for '➤' right-pointing glyph) + current device heading when unlocked
+  const arrowAngle = compassLocked ? -90 : (deviceHeading != null ? deviceHeading - 90 : -45);
+
   return (
     <View style={styles.rightFabsCol} pointerEvents="box-none">
+      {/* Quick Google My Maps / Place Route Button */}
+      <Pressable
+        style={[styles.mapToolFab, hasActiveMyMap && styles.mapToolFabMyMap]}
+        onPress={() => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+          onOpenMyMaps();
+        }}
+      >
+        <Text style={styles.mapToolIcon}>🗺️</Text>
+      </Pressable>
+
       {/* Recenter to current GPS location */}
       <Pressable style={styles.recenterFab} onPress={onRecenter}>
         <Text style={styles.recenterFabIcon}>⌖</Text>
       </Pressable>
 
-      {/* Navigation Arrow / My Maps FAB */}
+      {/* Heading-Up / Compass Motion Lock Button (rotates map as you turn your phone!) */}
       <Pressable
         style={[
           styles.navFab,
-          hasActiveRoute && styles.navFabActiveRoute,
-          hasActiveMyMap && !hasActiveRoute && styles.navFabMyMap,
+          compassLocked ? styles.navFabLocked : styles.navFabUnlocked,
         ]}
         onPress={() => {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-          onOpenNavigation();
+          onToggleCompassLock();
         }}
       >
         <Text
           style={[
             styles.navFabArrow,
-            (hasActiveRoute || hasActiveMyMap) && styles.navFabArrowDark,
+            { transform: [{ rotate: `${Math.round(arrowAngle)}deg` }] },
+            compassLocked ? styles.navFabArrowDark : styles.navFabArrowLight,
           ]}
         >
           ➤
         </Text>
+        {compassLocked ? <View style={styles.lockDot} /> : null}
       </Pressable>
     </View>
   );
@@ -239,6 +258,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
+  mapToolFab: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(11, 15, 25, 0.92)',
+    borderColor: colors.borderStrong,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000000',
+    shadowOpacity: 0.4,
+    shadowRadius: 6,
+    elevation: 6,
+  },
+  mapToolFabMyMap: {
+    borderColor: '#FBBF24',
+    backgroundColor: 'rgba(34, 24, 6, 0.94)',
+  },
+  mapToolIcon: {
+    fontSize: 18,
+  },
   recenterFab: {
     width: 46,
     height: 46,
@@ -262,32 +302,46 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 16,
-    backgroundColor: colors.cyan,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.35)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: colors.cyan,
-    shadowOpacity: 0.45,
-    shadowRadius: 8,
     elevation: 7,
   },
-  navFabActiveRoute: {
-    backgroundColor: colors.emerald,
-    shadowColor: colors.emerald,
+  navFabUnlocked: {
+    backgroundColor: 'rgba(11, 15, 25, 0.94)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(34, 211, 238, 0.65)',
+    shadowColor: '#000000',
+    shadowOpacity: 0.45,
+    shadowRadius: 6,
   },
-  navFabMyMap: {
-    backgroundColor: '#FBBF24',
-    shadowColor: '#FBBF24',
+  navFabLocked: {
+    backgroundColor: colors.cyan,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    shadowColor: colors.cyan,
+    shadowOpacity: 0.6,
+    shadowRadius: 10,
   },
   navFabArrow: {
-    color: '#06080D',
     fontSize: 20,
     fontWeight: '900',
-    transform: [{ rotate: '-45deg' }, { translateX: 1 }, { translateY: -1 }],
   },
   navFabArrowDark: {
     color: '#06080D',
+  },
+  navFabArrowLight: {
+    color: colors.cyan,
+  },
+  lockDot: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.emerald,
+    borderWidth: 1,
+    borderColor: '#06080D',
   },
   myMapPillBanner: {
     marginTop: 8,

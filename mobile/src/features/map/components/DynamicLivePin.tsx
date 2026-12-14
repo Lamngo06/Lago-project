@@ -1,8 +1,10 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { formatDurationMinutes } from '../../routing/services/routeService';
 import { colors, radius, speedThresholds } from '../../../shared/theme/tokens';
 import type { ActivityType, PrivacyMode } from '../../../shared/types/lago';
+import { AnimatedMotorcycleAvatar } from './AnimatedMotorcycleAvatar';
 
 export interface DynamicLivePinProps {
   initials: string;
@@ -15,6 +17,12 @@ export interface DynamicLivePinProps {
   privacyMode: PrivacyMode;
   signalLostMinutes?: number;
   isSelf?: boolean;
+  /** Real-time phone compass/travel heading in degrees (0-360) */
+  compassHeading?: number | null;
+  /** True when map camera is locked to Heading-Up mode (bike points straight up) */
+  compassLocked?: boolean;
+  /** Morph self avatar into animated riding motorcycle when in motorcycle mode */
+  showMotorcycleAvatar?: boolean;
 }
 
 export function DynamicLivePin({
@@ -28,6 +36,9 @@ export function DynamicLivePin({
   privacyMode,
   signalLostMinutes = 0,
   isSelf = false,
+  compassHeading = null,
+  compassLocked = false,
+  showMotorcycleAvatar = false,
 }: DynamicLivePinProps) {
   const isLost = signalLostMinutes >= 5 && privacyMode === 'live' && activityType !== 'sleeping';
   const speed = speedKmh ?? 0;
@@ -62,55 +73,88 @@ export function DynamicLivePin({
               ? 'Bạn'
               : 'Đang dừng';
 
+  const renderMoto = isSelf && showMotorcycleAvatar && privacyMode === 'live' && !isLost;
+  const effectiveConeDeg = compassLocked ? 0 : (compassHeading ?? heading ?? null);
+
   return (
     <View style={[styles.wrapper, isLost && styles.dimmed]} collapsable={false}>
       {/* Translucent purple zone indicator for Blurred privacy */}
       {privacyMode === 'blurred' ? <View style={styles.blurRing} /> : null}
 
-      {/* Heading arrow when moving */}
-      {isMoving && heading != null ? (
-        <View
-          style={[
-            styles.headingOrbit,
-            { transform: [{ rotate: `${Math.round(heading)}deg` }] },
-          ]}
-        >
-          <View
-            style={[
-              styles.headingArrow,
-              { borderBottomColor: isHighSpeed ? colors.red : accentColor },
-            ]}
-          />
-        </View>
-      ) : null}
-
-      {/* Outer Ring + Avatar Circle */}
-      <View
-        style={[
-          styles.avatarRing,
-          { borderColor: ringColor },
-          isHighSpeed && styles.avatarRingHighSpeed,
-        ]}
-      >
-        <View style={[styles.avatarCore, { backgroundColor: accentColor }]}>
-          <Text style={styles.initialsText}>{initials}</Text>
-        </View>
-
-        {/* Mini Battery Pill (Top-Right) */}
-        {batteryLevel != null ? (
-          <View style={styles.batteryBadge}>
-            <Text
+      {renderMoto ? (
+        <AnimatedMotorcycleAvatar
+          isHighSpeed={isHighSpeed}
+          rotationDeg={compassLocked ? 0 : (compassHeading ?? heading ?? 0)}
+        />
+      ) : (
+        <>
+          {/* Self Live Phone Compass Beam Cone (shows exact direction phone is facing) */}
+          {isSelf && privacyMode === 'live' && effectiveConeDeg != null ? (
+            <View
               style={[
-                styles.batteryText,
-                batteryLevel <= 20 && { color: colors.red },
+                styles.compassConeOrbit,
+                { transform: [{ rotate: `${Math.round(effectiveConeDeg)}deg` }] },
+              ]}
+              pointerEvents="none"
+            >
+              <Svg width={78} height={78} viewBox="0 0 78 78">
+                <Defs>
+                  <LinearGradient id="compassBeam" x1="0.5" y1="1" x2="0.5" y2="0">
+                    <Stop offset="0" stopColor={colors.cyan} stopOpacity="0.65" />
+                    <Stop offset="1" stopColor={colors.cyan} stopOpacity="0" />
+                  </LinearGradient>
+                </Defs>
+                <Path d="M39 39 L20 4 Q39 -2 58 4 Z" fill="url(#compassBeam)" />
+              </Svg>
+            </View>
+          ) : null}
+
+          {/* Heading arrow when peer is moving */}
+          {!isSelf && isMoving && heading != null ? (
+            <View
+              style={[
+                styles.headingOrbit,
+                { transform: [{ rotate: `${Math.round(heading)}deg` }] },
               ]}
             >
-              {isCharging ? '⚡' : ''}
-              {batteryLevel}%
-            </Text>
+              <View
+                style={[
+                  styles.headingArrow,
+                  { borderBottomColor: isHighSpeed ? colors.red : accentColor },
+                ]}
+              />
+            </View>
+          ) : null}
+
+          {/* Outer Ring + Avatar Circle */}
+          <View
+            style={[
+              styles.avatarRing,
+              { borderColor: ringColor },
+              isHighSpeed && styles.avatarRingHighSpeed,
+            ]}
+          >
+            <View style={[styles.avatarCore, { backgroundColor: accentColor }]}>
+              <Text style={styles.initialsText}>{initials}</Text>
+            </View>
+
+            {/* Mini Battery Pill (Top-Right) */}
+            {batteryLevel != null ? (
+              <View style={styles.batteryBadge}>
+                <Text
+                  style={[
+                    styles.batteryText,
+                    batteryLevel <= 20 && { color: colors.red },
+                  ]}
+                >
+                  {isCharging ? '⚡' : ''}
+                  {batteryLevel}%
+                </Text>
+              </View>
+            ) : null}
           </View>
-        ) : null}
-      </View>
+        </>
+      )}
 
       {/* Speed / Status Telemetry Pill below Avatar */}
       <View
@@ -153,6 +197,14 @@ const styles = StyleSheet.create({
     width: 58,
     height: 58,
     alignItems: 'center',
+  },
+  compassConeOrbit: {
+    position: 'absolute',
+    top: -10,
+    width: 78,
+    height: 78,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headingArrow: {
     width: 0,

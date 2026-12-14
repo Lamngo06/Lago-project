@@ -52,6 +52,7 @@ import { RouteSearchModal } from './src/features/routing/components/RouteSearchM
 import {
   loadSavedSoloMyMap,
   saveSoloMyMap,
+  snapMyMapToOsmRoads,
 } from './src/features/routing/services/myMapsService';
 import {
   fetchDrivingRoute,
@@ -105,6 +106,7 @@ function LagoHomeScreen({
   const session = useLagoStore((s) => s.session);
   const profile = useLagoStore((s) => s.profile);
   const telemetry = useLagoStore((s) => s.telemetry);
+  const deviceHeading = useLagoStore((s) => s.deviceHeading);
   const batteryLevel = useLagoStore((s) => s.batteryLevel);
   const isCharging = useLagoStore((s) => s.isCharging);
   const privacyMode = useLagoStore((s) => s.privacyMode);
@@ -140,15 +142,29 @@ function LagoHomeScreen({
   const [routeModalTab, setRouteModalTab] = useState<'mymaps' | 'search'>('mymaps');
   const [soloMyMap, setSoloMyMap] = useState<CustomMyMapData | null>(null);
   const [vehicleMode, setVehicleMode] = useState<RouteVehicleMode>('motorcycle');
+  const [compassLocked, setCompassLocked] = useState(false);
   const [activeRoute, setActiveRoute] = useState<ActiveNavigationRoute | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
   const [dismissedAlertKey, setDismissedAlertKey] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    loadSavedSoloMyMap().then((saved) => {
-      if (saved) setSoloMyMap(saved);
+    let active = true;
+    loadSavedSoloMyMap().then(async (saved) => {
+      if (!saved || !active) return;
+      setSoloMyMap(saved);
+      // Auto-upgrade legacy unsnapped My Maps onto exact OSM roads so lines never drift off-road
+      if (!saved.osm_snapped && saved.lines.length > 0) {
+        const snapped = await snapMyMapToOsmRoads(saved);
+        if (active) {
+          setSoloMyMap(snapped);
+          saveSoloMyMap(snapped);
+        }
+      }
     });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const convoyMyMap = activeTrip?.room.custom_map ?? null;
@@ -224,6 +240,7 @@ function LagoHomeScreen({
 
   const handleRecenter = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    setCompassLocked(false);
     if (telemetry) {
       mapRef.current?.flyTo(telemetry.lng, telemetry.lat, 15.5);
     } else if (peers.length > 0) {
@@ -231,6 +248,22 @@ function LagoHomeScreen({
     } else {
       showToast('Đang bắt tín hiệu GPS...');
     }
+  };
+
+  const handleToggleCompassLock = () => {
+    if (!telemetry) {
+      showToast('Chưa bắt được GPS hiện tại để khóa hướng.');
+      return;
+    }
+    setCompassLocked((prev) => {
+      const next = !prev;
+      showToast(
+        next
+          ? '🧭 Đã bật Khóa hướng 3D (xoay theo điện thoại & chế độ xe máy)'
+          : '🗺️ Đã tắt Khóa hướng (Bắc ở trên)'
+      );
+      return next;
+    });
   };
 
   const handleToggleBgTracking = async () => {
@@ -431,6 +464,9 @@ function LagoHomeScreen({
         ref={mapRef}
         selfInitials={initials}
         selfTelemetry={telemetry}
+        selfDeviceHeading={deviceHeading}
+        compassLocked={compassLocked}
+        vehicleMode={vehicleMode}
         selfBattery={batteryLevel}
         selfCharging={isCharging}
         selfPrivacy={privacyMode}
@@ -529,9 +565,11 @@ function LagoHomeScreen({
         <View style={styles.midSpacer} pointerEvents="box-none">
           <MapRightFabs
             hasActiveMyMap={Boolean(activeMyMap)}
-            hasActiveRoute={Boolean(activeRoute)}
+            compassLocked={compassLocked}
+            deviceHeading={deviceHeading}
             onRecenter={handleRecenter}
-            onOpenNavigation={() => {
+            onToggleCompassLock={handleToggleCompassLock}
+            onOpenMyMaps={() => {
               setRouteModalTab('mymaps');
               setRouteSearchOpen(true);
             }}

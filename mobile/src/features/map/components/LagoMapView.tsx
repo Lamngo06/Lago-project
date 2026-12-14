@@ -12,7 +12,10 @@ import {
 import { VIETNAM_ARCHIPELAGO_LABELS } from '../constants/vietnamSovereigntyGeoJson';
 import { colors } from '../../../shared/theme/tokens';
 import type { PhotoCluster } from '../../photos/services/photoClustering';
-import type { ActiveNavigationRoute } from '../../routing/services/routeService';
+import type {
+  ActiveNavigationRoute,
+  RouteVehicleMode,
+} from '../../routing/services/routeService';
 import type {
   CustomMyMapData,
   FilteredTelemetry,
@@ -66,6 +69,9 @@ const WAYPOINT_META: Record<WaypointType, { icon: string; label: string }> = {
 interface LagoMapViewProps {
   selfInitials: string;
   selfTelemetry: FilteredTelemetry | null;
+  selfDeviceHeading: number | null;
+  compassLocked: boolean;
+  vehicleMode: RouteVehicleMode;
   selfBattery: number | null;
   selfCharging: boolean;
   selfPrivacy: PrivacyMode;
@@ -86,6 +92,9 @@ export const LagoMapView = forwardRef<LagoMapHandle, LagoMapViewProps>(function 
   {
     selfInitials,
     selfTelemetry,
+    selfDeviceHeading,
+    compassLocked,
+    vehicleMode,
     selfBattery,
     selfCharging,
     selfPrivacy,
@@ -105,12 +114,26 @@ export const LagoMapView = forwardRef<LagoMapHandle, LagoMapViewProps>(function 
 ) {
   const cameraRef = useRef<CameraRef>(null);
   const didInitialCenterRef = useRef(false);
+  const prevCompassLockedRef = useRef(false);
+
+  // Use GPS course heading when riding >= 5 km/h; otherwise live phone magnetometer heading
+  const effectiveSelfHeading =
+    selfTelemetry && selfTelemetry.speedKmh >= 5 && selfTelemetry.heading != null
+      ? selfTelemetry.heading
+      : selfDeviceHeading;
+
+  // Morph self avatar into animated motorcycle when in motorbike mode and riding / navigating / heading-locked
+  const showMotorcycleAvatar =
+    vehicleMode === 'motorcycle' &&
+    ((selfTelemetry?.speedKmh ?? 0) >= 3 || Boolean(activeRoute) || compassLocked);
 
   useImperativeHandle(ref, () => ({
     flyTo(lng: number, lat: number, zoom = 15) {
       cameraRef.current?.flyTo({
         center: [lng, lat],
         zoom,
+        bearing: 0,
+        pitch: 0,
         duration: 750,
       });
     },
@@ -126,6 +149,31 @@ export const LagoMapView = forwardRef<LagoMapHandle, LagoMapViewProps>(function 
       duration: 900,
     });
   }, [selfTelemetry]);
+
+  // Heading-Up Compass Lock: smoothly rotate & tilt 3D map camera as the user turns phone or rides
+  useEffect(() => {
+    if (!selfTelemetry) return;
+
+    if (compassLocked) {
+      prevCompassLockedRef.current = true;
+      cameraRef.current?.easeTo({
+        center: [selfTelemetry.lng, selfTelemetry.lat],
+        bearing: effectiveSelfHeading ?? 0,
+        pitch: 48,
+        zoom: 16.8,
+        duration: 240,
+      });
+    } else if (prevCompassLockedRef.current) {
+      prevCompassLockedRef.current = false;
+      cameraRef.current?.easeTo({
+        center: [selfTelemetry.lng, selfTelemetry.lat],
+        bearing: 0,
+        pitch: 0,
+        zoom: 15.2,
+        duration: 450,
+      });
+    }
+  }, [compassLocked, effectiveSelfHeading, selfTelemetry]);
 
   // Build GeoJSON for unselected alternative routes (drawn dimmed underneath)
   const altRoutesGeoJson = useMemo<GeoJSON.FeatureCollection>(() => {
@@ -461,7 +509,7 @@ export const LagoMapView = forwardRef<LagoMapHandle, LagoMapViewProps>(function 
           );
         })}
 
-        {/* Self Dynamic Live Pin */}
+        {/* Self Dynamic Live Pin (morphs into animated motorcycle in Motorbike mode!) */}
         {selfTelemetry ? (
           <Marker
             id="self-live-pin"
@@ -476,6 +524,9 @@ export const LagoMapView = forwardRef<LagoMapHandle, LagoMapViewProps>(function 
               batteryLevel={selfBattery}
               isCharging={selfCharging}
               privacyMode={selfPrivacy}
+              compassHeading={effectiveSelfHeading}
+              compassLocked={compassLocked}
+              showMotorcycleAvatar={showMotorcycleAvatar}
               isSelf
             />
           </Marker>
